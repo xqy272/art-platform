@@ -1,0 +1,2 @@
+Pillow==12.3.0
+tiktoken==0.14.0

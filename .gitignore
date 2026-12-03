@@ -1,0 +1,17 @@
+/.venv-art/
+/.npm-cache/
+/.effect-npm-cache/
+/.verification/
+/.art-verification/
+/tools/
+/workspace/
+/setup.log
+node_modules/
+dist/
+test-results/
+playwright-report/
+__pycache__/
+*.pyc
+*.sqlite3*
+.env
+credentials/

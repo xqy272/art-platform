@@ -1,0 +1,58 @@
+{
+  "renderer": "effekseer-webgl-1.70e",
+  "release": {
+    "url": "https://github.com/effekseer/EffekseerForWebGL/releases/download/170e/EffekseerForWebGL170e.zip",
+    "sha256": "9bcb93b69e489570d46911cd96f27a1c8c45b296e8ef9c738f971a589d8d306f",
+    "files": {
+      "effekseer.js": "7e530c6ff54da42e6bd55a74211eaa50c46e7f274ffe4a19ad8fc40c4e9e4bb8",
+      "effekseer.wasm": "e0f8f2e78173c14e38ccfb582feeffbac2b289242fae0c08cb65d9ad88ab51a5"
+    }
+  },
+  "materials": {
+    "repository": "effekseer/EffectMaterials",
+    "tree": "8bf8edfedb51ac09af3d4cf788cb81746ea75a82",
+    "files": {
+      "Effects/Materials/mt_dissolve02.efkmat": "d1f21519685b35929e56c2bfe85301c9ee246f3a",
+      "Effects/Meshes/ms_slash01.efkmodel": "619781400b3b3dba6e4676fa91e515d41d238b10",
+      "Effects/Textures/tx_aura07_256.png": "4ed102b0a574a97ebd7246f0ad3686aebe16be6a",
+      "Effects/Textures/tx_fire_flipbook01_1024.png": "c46547d53b5af16cde0c47caf157c03524d95bc9",
+      "Effects/Textures/tx_glow01_128.png": "4bdffac67e7075280636549f04c4196d02d5d11b",
+      "Effects/Textures/tx_glow02_128.png": "249365885c9a0956d866de9176584282b8fa9b23",
+      "Effects/Textures/tx_hit01_256.png": "eca17914f7cb8f58c100ed182279ff54edf92d4e",
+      "Effects/Textures/tx_noise01_256.png": "b67afe00147acadf86c08f299d827f49672865a9",
+      "Effects/Textures/tx_noise03_256.png": "10f50fd8dce9852a6c9b48336944394405e8fe27",
+      "Effects/Textures/tx_normal04_256.png": "e157548ae5ebe8814b678ead0b8c3dd30356fed2",
+      "Effects/Textures/tx_shape01_128.png": "7d6f6b49d9832d40b56080748814a324e11341f8",
+      "Effects/Textures/tx_shockring01_256.png": "c7078b7f19ac54354686a5d6f028c0ffee60a105",
+      "Effects/Textures/tx_shockring02_256.png": "fdac83238dcde5a13eb8f3d40d7180e541d8da28",
+      "Effects/Textures/tx_shockring03_256.png": "fb1cd99c6100607d7b5a84877bde34c7988b02b8",
+      "Effects/Textures/tx_smoke01_256.png": "4613f54ad9c26893d7fb94bb4a940cd39ad9ded4",
+      "Effects/Textures/tx_star01_256.png": "dc11bc9f8dcb0784986855427d0ff64c414f60c9",
+      "Effects/Textures/tx_white01_8.png": "fe28bd5324648d24b61a8f1df3a875c34cc4b452",
+      "Effects/ef_fire01.efkefc": "71457a1e8fc3082c31b2c97f39c941b54346ad23",
+      "Effects/ef_fire02.efkefc": "ae3df11dfc5a55e635d4734fe43a4cccc78d59f3",
+      "Effects/ef_parts_hit01.efkefc": "823d998246465055346bf73bc8b0c6e30b84b3af"
+    }
+  },
+  "sheets": {
+    "presets/Fire01.png": "cee47a14971d54ab3a1f8ea1806e6f807ff9aae1dd62e6a6c7ede61efd92c8c0",
+    "presets/Explosion25.png": "3f4eee14a10a9083b8cf39fcea131cf939dd3149d434ab2125c46eb712a54034"
+  },
+  "presets": {
+    "fire.projectile": {
+      "file": "presets/Fire01.png", "author": "Soluna Software", "suggested_ms": 600,
+      "description": "非像素火球飞行：明亮核心、连贯火舌和渐隐的烟尾，自动沿移动方向朝向。适合接 fire.explosion；飞行终点与爆炸起点对齐。",
+      "defaults": {"source_start_ms": 0, "source_duration_ms": 620},
+      "sheet": {"cell": [128, 256], "columns": 8, "frames": 32, "fps": 30, "anchor": [64, 234], "reference_height": 550, "orient_to_path": true, "loop": true}
+    },
+    "fire.explosion": {
+      "file": "presets/Explosion25.png", "author": "Soluna Software", "suggested_ms": 650,
+      "description": "非像素火焰爆炸：首帧闪光，紧接着亮黄火团向外膨胀，转红并化成烟和余烬。默认源区间覆盖完整过程；缩短 duration_ms 加快全段。给扩张留空间。",
+      "defaults": {"source_start_ms": 0, "source_duration_ms": 625, "fade_out_ms": 80},
+      "sheet": {"cell": [128, 128], "columns": 4, "frames": 16, "fps": 24, "anchor": [64, 64], "reference_height": 232, "skip": [1]}
+    },
+    "fire.flare": {"file": "Effects/ef_fire01.efkefc", "description": "柔光火焰团，有暖色光晕和余烬；可定点或沿路径移动", "author": "KTK_kumamoto", "suggested_ms": 600},
+    "fire.burst": {"file": "Effects/ef_fire02.efkefc", "description": "带蓄力的旋转火光；只适合想要前摇的法术。即时火团爆炸请用 fire.explosion。", "author": "KTK_kumamoto", "suggested_ms": 1400},
+    "hit.spark": {"file": "Effects/ef_parts_hit01.efkefc", "description": "短促闪光和冲击波，适合打击、碰撞、闪烁，可染色", "author": "Effekseer", "suggested_ms": 200}
+  }
+}

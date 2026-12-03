@@ -1,0 +1,188 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { request, write } from './api';
+import type { Asset, Snapshot } from './api';
+import { href } from './navigation';
+import { Alert, useAction } from './ui';
+import { Composition } from './composition';
+import { WorkbenchButton } from './components/button';
+
+export type ArtInfo = {
+  spec: { rev: number; text: string };
+  settings: { fps: number; export_note: string; preferred_methods: string[] };
+  location: { host: string | null; game_root: string | null };
+  hosts: { id: string; name: string; installed: boolean }[];
+  categories: Record<string, string>;
+  characters: { id: string; name: string }[];
+  classifications: Record<string, { category: string; character_id: string | null }>;
+  items: Material[];
+  batches: { id: string; created_at: string; count: number; items: { asset_id: string; version_id: string; paths: string[] }[] }[];
+};
+
+type Material = {
+  id: string; title: string; category: string; character_id: string | null; asset_id: string | null;
+  adopted_version_id: string | null; candidate_version_id: string | null; in_game_version_id: string | null;
+  exported_version_id: string | null;
+};
+
+export function useProjectArt(project: string) {
+  return useQuery({ queryKey: ['project-art', project], queryFn: ({ signal }) => request<ArtInfo>(`/projects/${project}/art`, { signal }) });
+}
+
+export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
+  const project = snapshot.project.id;
+  const info = useProjectArt(project);
+  const [character, setCharacter] = useState('');
+  const [role, setRole] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('uncategorized');
+  const [editing, setEditing] = useState<string | null>(null);
+  const client = useQueryClient();
+  const action = useAction();
+  const post = (path: string, body: object, after?: () => void) => action.run(async () => {
+    await write(`/projects/${project}/${path}`, body);
+    await client.invalidateQueries({ queryKey: ['project-art', project] });
+    after?.();
+  });
+  const data = info.data;
+  if (!data) return <section className="page"><h1>{snapshot.project.title}</h1>
+    {info.isError ? <Alert value={String(info.error.message)} /> : <p role="status">正在读取项目概况…</p>}
+  </section>;
+  const host = data.hosts.find(item => item.id === data.location.host);
+  const active = snapshot.work.filter(item => ['queued', 'running', 'waiting_approval', 'needs_review'].includes(item.state)).length;
+  return <section className="page project-art">
+    <header className="page-heading"><div><h1>{snapshot.project.title}</h1>
+      <p className="muted">{snapshot.assets.length} 件作品 · {active} 项进行中{host ? ` · ${host.name}` : ''}</p></div>
+      <div className="actions"><a className="button secondary" href={href({project, view: 'library', query: 'import'})}>导入素材</a>
+        <WorkbenchButton type="button" disabled={adding} onClick={() => setAdding(true)}>添加待做素材</WorkbenchButton></div>
+    </header>
+    <Alert value={action.error} />
+    <div className="project-art-layout">
+      <div>
+        <section className="art-panel" aria-label="素材清单">
+          <div className="section-title"><h2>素材清单</h2><span>{data.items.length} 项</span></div>
+          {adding && <form className="art-form-row" onSubmit={(e: FormEvent) => {
+            e.preventDefault(); void post('materials', { title, category, character_id: role || null }, () => {
+              setTitle(''); setAdding(false);
+            });
+          }}>
+            <input className="input" aria-label="素材名称" placeholder="例如 苔铃 · 攻击" value={title} onChange={e => setTitle(e.target.value)} required />
+            <select className="input" aria-label="类别" value={category} onChange={e => setCategory(e.target.value)}>
+              {Object.entries(data.categories).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <select className="input" aria-label="所属角色" value={role} onChange={e => setRole(e.target.value)}>
+              <option value="">无角色</option>{data.characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <button className="button primary" type="submit" disabled={action.busy}>保存</button>
+            <button className="button subtle" type="button" onClick={() => setAdding(false)}>取消</button>
+          </form>}
+          {!data.items.length && !adding && <p className="muted art-empty">先列出要做的素材。已有作品可直接关联。</p>}
+          {data.items.map(item => {
+            const asset = snapshot.assets.find(a => a.id === item.asset_id);
+            return <div className="material-row" key={item.id}>
+              <div><strong>{item.title}</strong><p className="muted">{data.categories[item.category]}{item.character_id && ` · ${data.characters.find(c => c.id === item.character_id)?.name ?? ''}`}</p></div>
+              <div className="material-links">
+                {item.in_game_version_id && <VersionLink project={project} asset={asset} id={item.in_game_version_id} label="游戏在用" />}
+                {item.exported_version_id && item.exported_version_id !== item.in_game_version_id && <VersionLink project={project} asset={asset} id={item.exported_version_id} label="已导出" />}
+                {item.adopted_version_id && item.adopted_version_id !== item.in_game_version_id && item.adopted_version_id !== item.exported_version_id
+                  && <VersionLink project={project} asset={asset} id={item.adopted_version_id} label="已采用" />}
+                {item.candidate_version_id && <VersionLink project={project} asset={asset} id={item.candidate_version_id} label="待审" />}
+                {!asset && <a className="button subtle" href={href({project, view: 'pipeline', query: item.title})}>找工作流</a>}
+              </div>
+              <button className="button secondary" onClick={() => setEditing(editing === item.id ? null : item.id)}>{asset ? '调整关联' : '关联作品'}</button>
+              {editing === item.id && <MaterialAssociation key={item.id} item={item} assets={snapshot.assets}
+                save={(body) => post(`materials/${item.id}`, body, () => setEditing(null))} busy={action.busy} />}
+            </div>;
+          })}
+        </section>
+        <details className="art-panel art-details">
+          <summary>项目约定</summary><ProjectPreferences key={project + ':' + data.spec.rev} project={project} info={data} />
+        </details>
+        <Composition project={project} assets={snapshot.assets} />
+      </div>
+      <aside className="project-art-inspector">
+        <section className="art-panel" aria-label="角色">
+          <div className="section-title"><h2>角色</h2></div>
+          {data.characters.map(item => <a className="character-link" key={item.id} href={href({project, view: 'library', query: item.id})}>
+            <span className="character-avatar">{Array.from(item.name)[0]}</span><strong>{item.name}</strong>
+            <span className="muted">{Object.values(data.classifications).filter(c => c.character_id === item.id).length} 件</span>
+          </a>)}
+          <form onSubmit={e => { e.preventDefault(); void post('characters', { name: character }, () => setCharacter('')); }} className="art-form-row">
+            <input className="input" aria-label="角色名称" value={character} onChange={e => setCharacter(e.target.value)} placeholder="角色名称" required />
+            <button className="button secondary" type="submit" disabled={action.busy || !character.trim()}>添加角色</button>
+          </form>
+        </section>
+        <section className="art-panel"><div className="section-title"><h2>工程与宿主</h2></div>
+          <ProjectLocation key={`${project}:${data.location.host}:${data.location.game_root}`} project={project} info={data} />
+        </section>
+        {!!data.settings.preferred_methods.length && <section className="art-panel"><div className="section-title"><h2>常用工作流</h2></div>
+          {data.settings.preferred_methods.map(method => <a className="button subtle" key={method} href={href({project, view: 'pipeline', query: method})}>{method}</a>)}
+        </section>}
+      </aside>
+    </div>
+  </section>;
+}
+
+function VersionLink({ project, asset, id, label }: { project: string; asset?: Asset; id: string; label: string }) {
+  const index = asset?.versions.findIndex(v => v.id === id) ?? -1;
+  return index >= 0 ? <a className="version-chip" href={href({project, view: 'review', asset: asset!.id, version: id, from: href({project, view: 'home'}).slice(1)})}>{label}第 {index + 1} 版</a> : null;
+}
+
+function MaterialAssociation({ item, assets, save, busy }: { item: Material; assets: Asset[]; save: (body: object) => Promise<void>; busy: boolean }) {
+  const [asset, setAsset] = useState(item.asset_id ?? '');
+  const [inGame, setInGame] = useState(item.in_game_version_id ?? '');
+  return <form className="art-form-row material-editor" onSubmit={e => { e.preventDefault(); void save({asset_id: asset || null, in_game_version_id: inGame || null}); }}>
+    <select className="input" aria-label="关联作品" value={asset} onChange={e => { setAsset(e.target.value); setInGame(''); }}>
+      <option value="">尚未关联</option>{assets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </select>
+    <select className="input" aria-label="确认游戏中使用的版本" value={inGame} onChange={e => setInGame(e.target.value)} disabled={!asset}>
+      <option value="">游戏在用版未确认</option>{assets.find(a => a.id === asset)?.versions.map((v, index) => <option key={v.id} value={v.id}>确认游戏在用第 {index + 1} 版</option>)}
+    </select>
+    <button type="submit" className="button primary" disabled={busy}>保存关联</button>
+  </form>;
+}
+
+function ProjectPreferences({ project, info }: {project: string; info: ArtInfo}) {
+  const [fps, setFps] = useState(info.settings.fps);
+  const [note, setNote] = useState(info.settings.export_note);
+  const [style, setStyle] = useState(info.spec.text);
+  const [saved, setSaved] = useState('');
+  const client = useQueryClient();
+  const action = useAction();
+  return <div className="stacked-form">
+    <label>默认帧率<input className="input" type="number" value={fps} min={1} max={60} onChange={e => setFps(Number(e.target.value))} /></label>
+    <label>导出约定<textarea className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
+    <label>DESIGN.md {info.spec.rev ? `· 第 ${info.spec.rev} 版` : ''}<textarea className="input" rows={5} value={style} onChange={e => setStyle(e.target.value)} /></label>
+    <Alert value={action.error} />{saved && <p role="status">{saved}</p>}
+    <div className="actions">
+      <button className="button secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+        await write(`/projects/${project}/art-settings`, { fps, export_note: note, preferred_methods: info.settings.preferred_methods });
+        await client.invalidateQueries({queryKey:['project-art',project]}); setSaved('项目约定已保存');
+      })}>保存项目约定</button>
+      <button className="button primary" disabled={action.busy || !style.trim() || style === info.spec.text} onClick={() => void action.run(async () => {
+        await write(`/projects/${project}/spec`, { text: style, expected_rev: info.spec.rev });
+        await client.invalidateQueries({queryKey:['project-art',project]});
+      })}>发布当前风格</button>
+    </div>
+  </div>;
+}
+
+function ProjectLocation({ project, info }: {project: string; info: ArtInfo}) {
+  const [directory, setDirectory] = useState(info.location.game_root ?? '');
+  const [host, setHost] = useState(info.location.host ?? '');
+  const client = useQueryClient();
+  const action = useAction();
+  return <form className="stacked-form" onSubmit={e => { e.preventDefault(); void action.run(async () => {
+    await write(`/projects/${project}/location`, { game_root: directory.trim() || null, host: host || null });
+    await client.invalidateQueries({queryKey:['project-art',project]});
+  }); }}>
+    <label>游戏工程目录<input className="input" value={directory} onChange={e => setDirectory(e.target.value)} placeholder="D:\Projects\我的游戏" /></label>
+    <label>当前宿主<select className="input" value={host} onChange={e => setHost(e.target.value)}>
+      <option value="">未绑定</option>{info.hosts.map(item => <option key={item.id} value={item.id}>{item.name}{item.installed ? '' : ' · 未检测到命令'}</option>)}
+    </select></label>
+    <Alert value={action.error} />
+    <button className="button secondary" type="submit" disabled={action.busy}>保存绑定</button>
+  </form>;
+}
