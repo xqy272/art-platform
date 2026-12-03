@@ -16,7 +16,10 @@ def ffmpeg_executable():
     if configured := os.getenv("ART_WORKBENCH_FFMPEG"):
         executable = Path(configured).expanduser()
         return executable.resolve() if executable.is_absolute() and executable.is_file() else None
-    found=shutil.which("ffmpeg")
+    bundled = Path(__file__).resolve().parent.parent / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    if bundled.is_file():
+        return bundled
+    found = shutil.which("ffmpeg")
     return Path(found).resolve() if found else None
 
 

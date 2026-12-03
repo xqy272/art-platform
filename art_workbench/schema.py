@@ -1,5 +1,5 @@
 """Append-only domain schema and transactional upgrade from the first PNG build."""
-VERSION = 14
+VERSION = 16
 WORK_TABLE = """
 CREATE TABLE work_orders_next (
  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
@@ -349,5 +349,33 @@ def upgrade(db, version):
         );
         CREATE INDEX IF NOT EXISTS imported_links_source ON imported_links(source_id);
         PRAGMA user_version=14;
+        COMMIT;
+        """)
+        version = 14
+    if version == 14:
+        db.executescript("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS game_delivery_files (
+          project_id TEXT NOT NULL REFERENCES projects(id), root TEXT NOT NULL, path TEXT NOT NULL,
+          digest TEXT NOT NULL, delivery_id TEXT NOT NULL REFERENCES deliveries(id), created_at TEXT NOT NULL,
+          PRIMARY KEY(project_id,root,path)
+        );
+        CREATE TABLE IF NOT EXISTS game_deployments (
+          id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), detail TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        PRAGMA user_version=15;
+        COMMIT;
+        """)
+        version = 15
+    if version == 15:
+        db.executescript("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS character_setting_reviews (
+          id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+          setting_version_id TEXT NOT NULL REFERENCES versions(id), affected_version_id TEXT NOT NULL REFERENCES versions(id),
+          decision TEXT NOT NULL CHECK(decision IN ('keep','check')), updated_at TEXT NOT NULL,
+          UNIQUE(setting_version_id,affected_version_id)
+        );
+        PRAGMA user_version=16;
         COMMIT;
         """)

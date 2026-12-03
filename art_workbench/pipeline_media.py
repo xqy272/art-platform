@@ -233,7 +233,7 @@ _METHODS = {
     "local.chroma@1": ("去底与去溢色", ["source", "protect?"], chroma, {"key": "green|white", "threshold": "integer", "softness": "integer", "despill": "number"}),
     "sequence.edit@1": ("序列选帧、时序与事件", ["frames..."], sequence, {"frames": "input keys[]", "durations_ms": "integer[]", "target_duration_ms": "integer", "select": "integer[]", "loop": "boolean", "anchor": "[x,y]", "events": "events[]"}),
     "sequence.sheet@1": ("精灵表拆分与打包", ["source or frames..."], sprite_sheet, {"cell_width": "integer", "cell_height": "integer", "count": "integer", "columns": "integer", "durations_ms": "integer[]"}),
-    "sequence.action_sheet@1": ("八姿态动作表转为动画", ["source"], prepare_action_sheet, {"fps": "integer"}),
+    "sequence.action_sheet@1": ("动作表去底并生成动画", ["source"], prepare_action_sheet, {"fps":"integer", "count":"integer"}),
 }
 
 

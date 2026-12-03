@@ -16,7 +16,7 @@ def prepare_prompt(goal, style):
             "Keep the feet at consistent height, all camera and character proportions fixed, and leave wide margins.")
 
 
-def sequence_candidate(rendered, fps):
+def sequence_candidate(rendered, fps, count=8):
     from .pipeline_media import execute
 
     clean = execute("local.chroma@1", {"source": rendered}, {"key": "green", "threshold": 42, "softness": 43, "despill": 1})
@@ -27,9 +27,9 @@ def sequence_candidate(rendered, fps):
     if width != cell_width * 4 or height != cell_height * 2:
         aligned = execute("local.canvas@1", {"source": transparent}, {"width": cell_width * 4, "height": cell_height * 2, "fit": "pad"})
         transparent = aligned.files[aligned.metadata["primary_file"]]
-    timings = [round((index + 1) * 1000 / fps) - round(index * 1000 / fps) for index in range(8)]
+    timings = [round((index + 1) * 1000 / fps) - round(index * 1000 / fps) for index in range(count)]
     split = execute("sequence.sheet@1", {"source": transparent}, {
-        "cell_width": cell_width, "cell_height": cell_height, "count": 8, "columns": 4,
+        "cell_width": cell_width, "cell_height": cell_height, "count": count, "columns": 4,
         "durations_ms": timings, "loop": False, "anchor": [cell_width // 2, cell_height],
     })
     frames = split.metadata["frames"]
@@ -41,18 +41,18 @@ def sequence_candidate(rendered, fps):
             break
         bounds.append(box)
     layout = "uniform_grid"
-    if len(bounds) != 8:
+    if len(bounds) != count:
         split, bounds = split_at_clear_gaps(clean.files[clean.metadata["primary_file"]], timings)
         frames = split.metadata["frames"]
         cell_width = split.metadata["width"]
         layout = "transparent_cell_boundaries"
-    if len({frame["sha256"] for frame in frames}) < 6:
+    if len({frame["sha256"] for frame in frames}) < min(6,count):
         raise WorkbenchError(422, "action_sheet_no_motion", "这张表的独立姿态不足。原精灵表可打开检查。")
     # The drawing baseline is measured from returned feet. The original pose and
     # sprite dimensions are retained so review can spot actual drifting feet.
     baseline = sorted(box[3] for box in bounds)[len(bounds) // 2]
     split.metadata.update(anchor=[cell_width // 2, baseline], action_sheet={
-        "frame_bounds": bounds, "grid": [4, 2], "layout": layout, "frame_selection": "row_major", "fps": fps,
+        "frame_bounds": bounds, "grid": [4, 2], "count": count, "layout": layout, "frame_selection": "row_major", "fps": fps,
         "visual_review": "pending", "source_file": "provider-sheet.png"})
     # Keep the workbench's own method provenance in addition to the provider recipe.
     if "recipe.json" in split.files:
@@ -87,6 +87,8 @@ def split_at_clear_gaps(transparent, timings):
         band = mask.crop((0,y0,width,y1))
         x_cuts = clear_boundaries(band.getprojection()[0],4)
         for column,(x0,x1) in enumerate(zip(x_cuts,x_cuts[1:])):
+            if row*4+column >= len(timings):
+                break
             box = mask.crop((x0,y0,x1,y1)).getbbox()
             if not box or min(box[0],box[1],x1-x0-box[2],y1-y0-box[3]) < 2:
                 raise WorkbenchError(422, "action_sheet_frame_margin", "一格为空，或有姿态贴到源图边缘。请检查原精灵表。")
@@ -111,6 +113,7 @@ def split_at_clear_gaps(transparent, timings):
 
 def prepare_existing(inputs, params):
     from .pipeline_common import fields, integer
-    fields(params, ("fps",))
-    result = sequence_candidate(inputs["source"], integer(params.get("fps", 12), "帧率", 1, 60))
+    fields(params, ("fps", "count"))
+    result = sequence_candidate(inputs["source"], integer(params.get("fps",12),"帧率",1,60),
+                                integer(params.get("count",8),"帧数",5,8))
     return result.files, result.metadata

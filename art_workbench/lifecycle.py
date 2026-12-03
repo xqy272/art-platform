@@ -673,7 +673,8 @@ class Lifecycle:
             # Traverse FK descendants; no account credentials or command replay
             # authority moves with a portable project.
             excluded = {"meta", "commands", "connections", "connection_versions", "connection_checks", "manifests",
-                        "lifecycle_packages", "lifecycle_maintenance", "lifecycle_reconciliation", "project_locations", "imported_links"}
+                        "lifecycle_packages", "lifecycle_maintenance", "lifecycle_reconciliation", "project_locations", "imported_links",
+                        "game_deployments", "game_delivery_files"}
             tables, remaining = {}, {}
             for table in _tables(db):
                 if table not in excluded and not table.startswith("knowledge_search"):
@@ -741,7 +742,8 @@ class Lifecycle:
         if not isinstance(projects, list) or len(projects) != 1 or projects[0] != project:
             raise WorkbenchError(422, "mixed_project_package", "项目包必须恰好包含清单声明的一个项目。")
         forbidden = {"meta", "commands", "connections", "connection_versions", "connection_checks", "sqlite_sequence",
-                     "manifests", "lifecycle_packages", "lifecycle_maintenance", "lifecycle_reconciliation", "project_locations", "imported_links"}
+                     "manifests", "lifecycle_packages", "lifecycle_maintenance", "lifecycle_reconciliation", "project_locations", "imported_links",
+                     "game_deployments", "game_delivery_files"}
         for table, rows in content["tables"].items():
             if (not IDENT.fullmatch(table) or table in forbidden or table.startswith("knowledge_search") or not isinstance(rows, list)
                     or any(not isinstance(r, dict) or any(not IDENT.fullmatch(k) for k in r) for r in rows)):
@@ -785,6 +787,18 @@ class Lifecycle:
             adopted = versions.get(adoption.get("version_id"))
             if adopted is None or adopted["asset_id"] != adoption.get("asset_id"):
                 raise WorkbenchError(422, "invalid_project_adoption", "项目的采用记录指向错误作品。")
+        characters = {row["id"] for row in tables.get("project_characters", [])}
+        batches = {row["id"] for row in tables.get("import_batches", [])}
+        works = {row["id"] for row in tables.get("work_orders", [])}
+        for table in ("asset_classifications", "project_materials", "import_batch_items", "version_annotations",
+                      "art_handoffs", "character_setting_reviews"):
+            for row in tables.get(table, []):
+                for column, scope in (("asset_id", assets), ("character_id", characters), ("batch_id", batches),
+                                      ("work_id", works), ("version_id", versions), ("in_game_version_id", versions),
+                                      ("setting_version_id", versions), ("affected_version_id", versions)):
+                    target = row.get(column)
+                    if target is not None and (not isinstance(target,str) or target not in scope):
+                        raise WorkbenchError(422, "invalid_project_art_links", "项目包包含指向其他项目的作品或制作引用。")
         return content
 
     def import_project(self, key, data, title=None):

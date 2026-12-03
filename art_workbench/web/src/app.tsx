@@ -17,6 +17,7 @@ import { ProjectArt, useProjectArt } from './project-art';
 import { Pipeline } from './pipeline';
 import { ClassifySelection, ImportDialog } from './import-dialog';
 import { VersionAnnotations } from './annotations';
+import { GameDelivery } from './game-delivery';
 import type { AnnotationLocation } from './annotations';
 const ConversationWorkspace = lazy(() => import('./conversation').then((module) => ({ default: module.ConversationWorkspace })));
 
@@ -695,6 +696,7 @@ function Review({ snapshot, asset, version, refresh }: VersionProps) {
         await refresh();
       })}>生成交付包</Button>
       {download && <a className="button primary wide" href={download}><Icon name="delivery" /> 下载 ZIP</a>}
+      {download && <a className="button secondary wide" href={href({project:snapshot.project.id,view:'delivery'})}>查看成套交付</a>}
       <Alert value={action.error} />
       <VersionAnnotations project={snapshot.project.id} version={version} selection={noteSelection}
         onLocate={location=>{setSide('candidate');setLocate({...location});}} />
@@ -810,6 +812,7 @@ function WorkList({ snapshot }: { snapshot: Snapshot }) {
 function DeliveryList({ snapshot }: { snapshot: Snapshot }) {
   return <section className="page">
     <span className="eyebrow">{snapshot.project.title}</span><h1>交付</h1>
+    <GameDelivery snapshot={snapshot} />
     {snapshot.deliveries.length ? <div className="records">{snapshot.deliveries.map((bundle) => {
       const asset = snapshot.assets.find((a) => a.versions.some((v) => v.id === bundle.version_id));
       const version = asset?.versions.find((v) => v.id === bundle.version_id);

@@ -15,6 +15,40 @@ CATEGORIES = {"uncategorized": "未分类", "design": "设定", "animation": "�
 HOSTS = {"codex": ("Codex", "codex"), "claude": ("Claude Code", "claude")}
 
 
+def setting_impacts(db, project):
+    return [dict(row) for row in db.execute("""SELECT DISTINCT current.version_id AS setting_version_id,
+            definition.name AS setting_name, result.id AS affected_version_id,
+            asset.id AS asset_id, asset.name AS asset_name, review.decision
+        FROM asset_classifications c
+        JOIN assets definition ON definition.id=c.asset_id AND definition.project_id=?
+        JOIN adoption current ON current.asset_id=definition.id AND current.slot='default'
+        JOIN versions old ON old.asset_id=definition.id AND old.id!=current.version_id
+        JOIN work_orders w ON w.project_id=definition.project_id AND (w.base_version_id=old.id OR EXISTS (
+            SELECT 1 FROM json_each(w.refs) ref WHERE json_extract(ref.value,'$.version_id')=old.id))
+        JOIN versions result ON result.work_id=w.id AND result.asset_id!=definition.id
+        JOIN assets asset ON asset.id=result.asset_id
+        LEFT JOIN asset_metadata m ON m.asset_id=asset.id
+        LEFT JOIN character_setting_reviews review ON review.setting_version_id=current.version_id AND review.affected_version_id=result.id
+        WHERE c.category='design' AND m.trashed_at IS NULL ORDER BY definition.name,asset.name,result.id""", (project,))]
+
+
+def record_setting_review(service, key, project, body):
+    setting, affected, decision = (body.get(name) for name in ('setting_version_id','affected_version_id','decision'))
+    if decision not in ('keep','check'):
+        raise WorkbenchError(422,'setting_review_decision','请选择沿用或加入待检查。')
+
+    def apply(db):
+        project_for(db,project)
+        if not any(item['setting_version_id']==setting and item['affected_version_id']==affected for item in setting_impacts(db,project)):
+            raise WorkbenchError(409,'setting_review_changed','角色设定已变化，请按当前设定重新核对。')
+        db.execute("""INSERT INTO character_setting_reviews VALUES(?,?,?,?,?,?)
+                   ON CONFLICT(setting_version_id,affected_version_id) DO UPDATE SET decision=excluded.decision,updated_at=excluded.updated_at""",
+                   (new_id('settingreview'),project,setting,affected,decision,timestamp()))
+        event(db,project,'setting.impact_reviewed',affected,setting=setting,decision=decision)
+        return {'setting_version_id':setting,'affected_version_id':affected,'decision':decision}
+    return service.workspace.command(f'{project}.setting-impact',key,body,apply)
+
+
 def category(value):
     if not isinstance(value, str) or value not in CATEGORIES:
         raise WorkbenchError(422, "invalid_category", "请选择素材类别。")
@@ -61,9 +95,10 @@ def project_art(service, project):
         for batch in batches:
             batch["items"] = [{**dict(row), "paths": json.loads(row["paths"])} for row in db.execute(
                 "SELECT asset_id,version_id,paths FROM import_batch_items WHERE batch_id=? ORDER BY rowid", (batch["id"],))]
+        impacts = setting_impacts(db, project)
     return {"spec": specs, "settings": settings, "location": dict(location) if location else {"game_root": None, "host": None},
             "hosts": host_options(), "characters": characters, "items": items,
-            "categories": CATEGORIES, "classifications": classifications, "batches": batches}
+            "categories": CATEGORIES, "classifications": classifications, "batches": batches, "setting_impacts": impacts}
 
 
 def save_settings(service, key, project, body):

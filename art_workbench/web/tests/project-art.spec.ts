@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { localServer, python, repo } from './helpers';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { command, lantern, localServer, python, repo } from './helpers';
 
 test('classifies eight walking frames, keeps old links, and binds notes to one version', async ({ page }, testInfo) => {
   const input = testInfo.outputPath('森林角色素材');
@@ -90,5 +91,40 @@ for name, color in [('设定图','#714C83'), ('烟尘','#9F8260')]:
     await page.screenshot({path:testInfo.outputPath('pipeline-desktop.png')});
     await page.setViewportSize({width:390,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+  } finally { await service.stop(); }
+});
+
+test('previews a game-folder conflict and applies the explicit choice', async ({ page, request }, testInfo) => {
+  const service = await localServer();
+  const game = testInfo.outputPath('game');
+  await mkdir(game,{recursive:true});
+  try {
+    const {id:project} = await command(request,service.url,'/projects',{title:'游戏工程交付'});
+    await command(request,service.url,`/projects/${project}/location`,{game_root:game});
+    const original=await readFile(lantern);
+    const boot=await request.get(`${service.url}/api/v2/bootstrap`).then(response=>response.json());
+    const uploaded=await request.post(`${service.url}/api/v2/projects/${project}/imports`,{ data:original,
+      headers:{'Idempotency-Key':crypto.randomUUID(),'X-Workbench-Token':boot.write_token,'X-Workspace-Epoch':boot.store_epoch,
+        'X-File-Name':'lantern.png','Content-Type':'image/png'} });
+    expect(uploaded.ok()).toBeTruthy();
+    const value=await uploaded.json();
+    await command(request,service.url,'/deliveries',{project_id:project,version_id:value.version.id});
+    await page.goto(`${service.url}/#view=delivery&project=${project}`);
+    await page.getByText('交付到游戏工程',{exact:true}).click();
+    await page.getByRole('checkbox',{name:/lantern\.png/}).check();
+    await page.getByRole('button',{name:'预检新增与替换'}).click();
+    await expect(page.getByText('新增',{exact:true}).first()).toBeVisible();
+    await page.getByRole('button',{name:'执行选定交付'}).click();
+    await expect(page.getByText(/交付已登记/)).toBeVisible();
+    const output=join(game,'art','workbench',value.asset_id,'asset','output.png');
+    expect(await readFile(output)).toEqual(original);
+    await writeFile(output,'engine-side local change');
+    await page.getByRole('button',{name:'预检新增与替换'}).click();
+    await page.getByRole('button',{name:'查看差异'}).click();
+    await expect(page.getByRole('img',{name:'固定交付预览'})).toBeVisible();
+    await page.getByRole('combobox',{name:/处理.*asset\/output\.png/}).selectOption('keep');
+    await page.getByRole('button',{name:'执行选定交付'}).click();
+    await expect(page.getByText(/写入 0 个文件/)).toBeVisible();
+    expect(await readFile(output,'utf8')).toBe('engine-side local change');
   } finally { await service.stop(); }
 });

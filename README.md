@@ -15,7 +15,7 @@
 
 | 可选工具 | 配置 |
 | --- | --- |
-| FFmpeg | 加入 `PATH`，或设置 `ART_WORKBENCH_FFMPEG` 为程序的绝对路径 |
+| FFmpeg | 项目内可用 `tools/ffmpeg.exe`，也可放在 `PATH`，或用 `ART_WORKBENCH_FFMPEG` 指定绝对路径 |
 | Effekseer 1.70e | 执行 `.\setup.ps1 -WithEffekseer`，或通过 `ART_WORKBENCH_EFFEKSEER_RUNTIME` 指定已安装并符合锁定哈希的运行时目录 |
 | Godot 4 | 用于实际加载导出的工程。运行仓内引擎回归时，把 `ART_WORKBENCH_GODOT` 设为程序路径 |
 

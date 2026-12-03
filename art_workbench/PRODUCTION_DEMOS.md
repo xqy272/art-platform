@@ -14,7 +14,7 @@
 - `lantern-station/lantern-station-godot.zip`、`moss-signal/moss-signal-godot.zip`：可打开的小项目与逐帧/分层源、配方。
 - 同目录的 `*-workbench.zip`：完整项目移交包，包含原件、基底与候选、两次会话、制作记录、技术审阅、采用与五份固定交付。
 - `report.json`、`godot.log`：实际项目/工作/版本/交付 ID、输入与输出 SHA-256 和引擎回执。已将项目导入 `transferred/`，整库备份恢复到 `restored/`，核对固定交付字节相同且无队列自动派发。
-- `godot-render.png`、`render.log`：从各自已交付 ZIP 解压后，用实际 Godot OpenGL 兼容渲染器截取的游戏画面；隐藏屏外窗口执行，没有用合成预览冒充引擎截图。像素/非像素画面分别为 320×240 和 768×432，均已检查。
+- `godot.log` 含实际引擎导入与播放标记。当前独立项目的通过条件包括候选 `hit_north` 六帧完整播放、固定脚底、碰撞、焦点和三次信标事件。
 
 可重建命令（输出目录必须是新的，避免覆盖已有证据）：
 

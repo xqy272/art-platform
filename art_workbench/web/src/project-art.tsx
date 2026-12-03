@@ -18,6 +18,8 @@ export type ArtInfo = {
   classifications: Record<string, { category: string; character_id: string | null }>;
   items: Material[];
   batches: { id: string; created_at: string; count: number; items: { asset_id: string; version_id: string; paths: string[] }[] }[];
+  setting_impacts: {setting_version_id:string; setting_name:string; affected_version_id:string;
+    asset_id:string; asset_name:string; decision:'keep'|'check'|null}[];
 };
 
 type Material = {
@@ -97,6 +99,17 @@ export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
             </div>;
           })}
         </section>
+        {!!data.setting_impacts.length&&<details className="art-panel art-details" open>
+          <summary>角色设定改版 · {data.setting_impacts.filter(item=>!item.decision||item.decision==='check').length} 件待核对</summary>
+          {data.setting_impacts.map(item=><div className="material-row" key={`${item.setting_version_id}:${item.affected_version_id}`}>
+            <a href={href({project,view:'review',asset:item.asset_id,version:item.affected_version_id})}>{item.asset_name}</a>
+            <p className="muted">引用过旧版「{item.setting_name}」{item.decision==='keep'?' · 可沿用':item.decision==='check'?' · 待检查':''}</p>
+            <select className="input" aria-label={`处理 ${item.asset_name}`} value={item.decision??''} disabled={action.busy} onChange={e=>void post('setting-impact',{
+              setting_version_id:item.setting_version_id,affected_version_id:item.affected_version_id,decision:e.target.value})}>
+              <option value="" disabled>选择处理方式</option><option value="keep">可以沿用</option><option value="check">加入待检查</option>
+            </select>
+          </div>)}
+        </details>}
         <details className="art-panel art-details">
           <summary>项目约定</summary><ProjectPreferences key={project + ':' + data.spec.rev} project={project} info={data} />
         </details>

@@ -281,16 +281,23 @@ def write(h, path):
     status, result = 200, None
     if path == "/api/v2/connections" and h.command == "POST":
         result = Connections(ws).save(key, h.json_body())
-    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/(art-settings|location|characters|materials|handoffs)", path):
+    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/(art-settings|location|characters|materials|handoffs|setting-impact)", path):
         action = {"art-settings": project_art.save_settings, "location": project_art.save_location,
                   "characters": project_art.add_character, "materials": project_art.save_material,
-                  "handoffs": project_art.prepare_handoff}[match[2]]
+                  "handoffs": project_art.prepare_handoff, "setting-impact": project_art.record_setting_review}[match[2]]
         result = action(service, key, match[1], h.json_body())
     elif match := re.fullmatch(rf"/api/v2/projects/({ID})/materials/({ID})", path):
         result = project_art.save_material(service, key, match[1], h.json_body(), match[2])
     elif match := re.fullmatch(rf"/api/v2/projects/({ID})/first-action", path):
         result = project_art.prepare_action(service, key, match[1], h.json_body())
         status = 202
+    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/game-delivery/(preview|apply|compare)", path):
+        from .game_delivery import apply_delivery, compare, preview
+        body = h.json_body()
+        if match[2] == 'apply':
+            result = apply_delivery(service,key,match[1],body)
+        else:
+            result = (preview if match[2] == 'preview' else compare)(service,match[1],body)
     elif match := re.fullmatch(rf"/api/v2/versions/({ID})/annotations", path):
         result = project_art.add_annotation(service, key, match[1], h.json_body())
         status = 201
