@@ -121,18 +121,36 @@ test('four work domains, exact references, IME draft safety and real saved messa
   } finally { await app.stop(); }
 });
 
+async function configureRealChat(origin: string) {
+  const root = process.env.ART_WORKBENCH_TEST_LEGACY_SETTINGS;
+  if (!root) throw new Error('Set ART_WORKBENCH_TEST_LEGACY_SETTINGS to the authorized source of connection settings');
+  const boot = await fetch(origin + '/api/v2/bootstrap').then(response=>response.json());
+  const post = async (path:string,body:object) => {
+    const response=await fetch(origin + '/api/v2' + path,{method:'POST',body:JSON.stringify(body),
+      headers:{'Idempotency-Key':crypto.randomUUID(),'X-Workbench-Token':boot.write_token,'X-Workspace-Epoch':boot.store_epoch,
+        'Content-Type':'application/json'}});
+    if(!response.ok) throw new Error(`Connection setup failed (${response.status})`);
+    return response.json();
+  };
+  const installed=await post('/connections/import-legacy',{root});
+  const chat=installed.connections.find((item:{kind:string})=>item.kind==='chat');
+  if(!chat) throw new Error('No configured chat connection');
+  const {id,config_version,kind,name,base_url,model,protocol,defaults}=chat;
+  await post('/connections',{id,config_version,kind,name,base_url,model,protocol,defaults:{...defaults,reasoning_effort:'low'}});
+}
+
 test('a real configured model replies through the same workbench; no automatic media generation', async ({ page }, info) => {
-  test.skip(process.env.ART_WORKBENCH_REAL_API !== '1', 'Real API acceptance is enabled explicitly to avoid recurring paid test calls.');
+  test.skip(process.env.ART_WORKBENCH_REAL_API !== '1', 'Real API acceptance requires an authorized connection.');
   test.setTimeout(150000);
   const app = await server();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
+    await configureRealChat(app.url);
     await page.goto(app.url);
     await page.getByLabel('项目名称').fill('真实对话验证');
     await page.getByRole('button', { name: '创建项目' }).click();
     await page.getByRole('link', { name: '设置与维护', exact: true }).click();
-    await page.getByRole('button', { name: '沿用旧工作台连接' }).click();
     await expect(page.locator('.connection-item').first()).toBeVisible();
     await expect(page.locator('input[type=password]')).toHaveCount(0);
     await page.getByRole('navigation', { name: '工作区' }).getByRole('link', { name: '对话', exact: true }).click();
@@ -231,6 +249,7 @@ test('a real Agent uses a fixed version ID to produce a local crop without sendi
   test.setTimeout(180000);
   const app = await server();
   try {
+    await configureRealChat(app.url);
     await page.goto(app.url);
     await page.getByLabel('项目名称').fill('真实 Agent 本地工具');
     await page.getByRole('button', { name: '创建项目' }).click();
@@ -238,7 +257,6 @@ test('a real Agent uses a fixed version ID to produce a local crop without sendi
     await page.locator('input[type=file]').setInputFiles(source);
     await expect(page.getByRole('row', { name: /lantern\.png/ })).toHaveCount(1);
     await page.getByRole('link', { name: '设置与维护', exact: true }).click();
-    await page.getByRole('button', { name: '沿用旧工作台连接' }).click();
     await expect(page.locator('.connection-item').first()).toBeVisible();
     await page.getByRole('navigation', { name: '工作区' }).getByRole('link', { name: '对话', exact: true }).click();
     await page.getByRole('button', { name: '开始对话', exact: true }).click();

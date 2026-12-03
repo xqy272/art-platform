@@ -6,6 +6,7 @@ import type { Connection, Snapshot } from './api';
 import { href } from './navigation';
 import type { Route } from './navigation';
 import { Alert, Icon, useAction } from './ui';
+import { IntegrationStatus } from './integrations';
 
 type ConnectionDraft = {
   name: string; kind: Connection['kind']; base_url: string; model: string; protocol: string; is_default: boolean;
@@ -37,13 +38,13 @@ function bytes(size: number) {
   return (size / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
 }
 
-export function Settings({ snapshot, route }: { snapshot: Snapshot; route: Route }) {
+export function Settings({ snapshot, route, dark, setDark }: { snapshot: Snapshot; route: Route; dark:boolean; setDark:(dark:boolean)=>void }) {
   const client = useQueryClient();
   const connections = useQuery({ queryKey: ['connections'], queryFn: ({ signal }) => studio.connections(signal) });
   const action = useAction();
   const [editing, setEditing] = useState<Connection | 'new' | null>(null);
   const [checks, setChecks] = useState<Record<string, string>>({});
-  const [section, setSection] = useState('models');
+  const [section, setSection] = useState(route.query==='tools'?'tools':'models');
   const refresh = () => client.invalidateQueries({ queryKey: ['connections'] });
   return <section className="page settings-page">
     <div className="page-heading"><div><span className="eyebrow">{snapshot.project.title}</span><h1>设置与维护</h1></div>
@@ -51,7 +52,7 @@ export function Settings({ snapshot, route }: { snapshot: Snapshot; route: Route
         <Icon name="back" />返回工作</a></div>
     <p className="muted">连接切换影响新工作，在途任务继续沿原连接核对。已有作品和通用导出无需模型连接。</p>
     <nav className="settings-sections" aria-label="设置分区">
-      {Object.entries({ models: '模型与连接', tools: '工具环境', data: '工作区与数据' }).map(([id, name]) =>
+      {Object.entries({ general:'常规与外观',models:'模型与连接',tools:'工具环境',usage:'使用情况',data:'工作区与数据' }).map(([id, name]) =>
         <Button key={id} className="button secondary" aria-pressed={section === id} onPress={() => setSection(id)}>{name}</Button>)}
     </nav>
     {section === 'models' && <><div className="section-block"><div className="between"><h2>模型与连接</h2>
@@ -84,8 +85,13 @@ export function Settings({ snapshot, route }: { snapshot: Snapshot; route: Route
         </div>;
       })}
       <p className="muted section-empty">检查连接只读取服务能力，不发送生成请求。能对话不等于支持参考图或蒙版编辑。</p>
-    </div><Budget snapshot={snapshot} /></>}
-    {section === 'tools' && <ToolEnvironment />}
+    </div></>}
+    {section==='general'&&<section className="section-block"><h2>界面主题</h2><div className="actions">
+      <Button className="button secondary" aria-pressed={!dark} onPress={()=>setDark(false)}>浅色</Button>
+      <Button className="button secondary" aria-pressed={dark} onPress={()=>setDark(true)}>深色</Button>
+    </div></section>}
+    {section==='usage'&&<Budget snapshot={snapshot} />}
+    {section === 'tools' && <><ToolEnvironment /><IntegrationStatus online /></>}
     {section === 'data' && <><MaintenancePanel snapshot={snapshot} />
     <RestoreAndLegacy snapshot={snapshot} />
     <LegacyHistory snapshot={snapshot} />

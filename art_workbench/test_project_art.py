@@ -8,6 +8,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from .connections import Connections
+from .collaboration import Collaboration
 from .errors import WorkbenchError
 from .lifecycle import Lifecycle
 from .pipeline_common import png
@@ -138,3 +139,16 @@ class ProjectArt(unittest.TestCase):
         record_setting_review(self.service,'keep-old-headshot',self.project,
             {'setting_version_id':current,'affected_version_id':affected,'decision':'keep'})
         self.assertEqual(project_art(self.service,self.project)['setting_impacts'][0]['decision'],'keep')
+
+    def test_reference_use_can_be_updated_without_replacing_the_bound_version(self):
+        raw=png(Image.new('RGBA',(16,16),'#83647D'))
+        version=self.service.import_png(self.project,'reference-choice-image','参考.png',raw)['version']['id']
+        collaboration=Collaboration(self.service)
+        drawn={'x':1,'y':1,'width':9,'height':9}
+        pose=collaboration.add_reference('choose-pose-reference',self.project,version,'姿势',scope={'region':drawn})
+        material=collaboration.add_reference('choose-material-reference',self.project,version,'材质')
+        collaboration.update_reference('update-reference-use',self.project,material['id'],{'purpose':'风格','note':'保留轮廓'})
+        collaboration.update_reference('remove-reference-use',self.project,pose['id'],{'action':'remove'})
+        remaining=collaboration.references(self.project)['references']
+        self.assertEqual([(item['id'],item['version_id'],item['purpose']) for item in remaining],[(material['id'],version,'风格')])
+        self.assertEqual(self.service.version_media(version),raw)

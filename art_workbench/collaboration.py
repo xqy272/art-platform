@@ -294,7 +294,7 @@ class Collaboration:
             } for row in db.execute(
                 """SELECT r.*,a.name AS asset_name,a.id AS asset_id,v.blob AS sha256,v.width,v.height FROM reference_items r
                    JOIN versions v ON v.id=r.version_id JOIN assets a ON a.id=v.asset_id
-                   WHERE r.project_id=? AND a.project_id=r.project_id ORDER BY r.created_at DESC""", (project,),
+                   WHERE r.project_id=? AND a.project_id=r.project_id AND r.retired_at IS NULL ORDER BY r.created_at DESC""", (project,),
             )]
             spec = db.execute("SELECT rev,text FROM project_specs WHERE project_id=? ORDER BY rev DESC LIMIT 1",
                               (project,)).fetchone()
@@ -331,6 +331,30 @@ class Collaboration:
             event(db, project, "spec.published", project, rev=current + 1)
             return {"rev": current + 1, "text": text}
         return self.ws.command(f"{project}.spec.publish", key, {"text": text, "expected_rev": expected}, apply)
+
+    def update_reference(self, key, project, identifier, body):
+        def apply(db):
+            row = db.execute("SELECT * FROM reference_items WHERE id=? AND project_id=? AND retired_at IS NULL", (identifier,project)).fetchone()
+            if row is None:
+                raise WorkbenchError(404,'reference_not_found','这项参考用途已变更，请刷新后再操作。')
+            if body.get('action')=='remove':
+                db.execute("UPDATE reference_items SET retired_at=? WHERE id=?", (timestamp(),identifier))
+                event(db,project,'reference.removed',identifier,version_id=row['version_id'])
+                return {'id':identifier,'removed':True}
+            purpose = label(body.get('purpose',row['purpose']), '参考用途', 30)
+            note = body.get('note',row['note'])
+            if note:
+                note = text_value(note,'参考说明',8000)
+            if not isinstance(note,str):
+                raise WorkbenchError(422,'invalid_reference_note','请填写简短的参考说明。')
+            scope = body.get('scope',json.loads(row['scope']))
+            if not isinstance(scope,dict) or set(scope)-RANGE_KEYS:
+                raise WorkbenchError(422,'invalid_reference','参考范围无效。')
+            freeze_reference(db,project,reference_shape({'version_id':row['version_id'],'purpose':purpose,**scope}))
+            db.execute("UPDATE reference_items SET purpose=?,note=?,scope=? WHERE id=?", (purpose,note,serialize(scope),identifier))
+            event(db,project,'reference.updated',identifier,version_id=row['version_id'])
+            return {'id':identifier,'purpose':purpose,'note':note,**scope}
+        return self.ws.command(f'{project}.reference.{identifier}',key,body,apply)
 
     def search(self, project, query):
         query = str(query).strip()[:100]

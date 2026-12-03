@@ -34,6 +34,8 @@ def read(h, path):
     result = None
     if path == "/api/v2/methods":
         result = {"methods": service.methods()}
+    elif path == '/api/v2/integrations':
+        result = project_art.integration_status(service)
     elif match := re.fullmatch(rf"/api/v2/projects/({ID})/art", path):
         result = project_art.project_art(service, match[1])
     elif path == "/api/v2/projects-at":
@@ -281,10 +283,11 @@ def write(h, path):
     status, result = 200, None
     if path == "/api/v2/connections" and h.command == "POST":
         result = Connections(ws).save(key, h.json_body())
-    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/(art-settings|location|characters|materials|handoffs|setting-impact)", path):
+    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/(art-settings|location|characters|materials|handoffs|setting-impact|title)", path):
         action = {"art-settings": project_art.save_settings, "location": project_art.save_location,
                   "characters": project_art.add_character, "materials": project_art.save_material,
-                  "handoffs": project_art.prepare_handoff, "setting-impact": project_art.record_setting_review}[match[2]]
+                  "handoffs": project_art.prepare_handoff, "setting-impact": project_art.record_setting_review,
+                  "title": project_art.rename_project}[match[2]]
         result = action(service, key, match[1], h.json_body())
     elif match := re.fullmatch(rf"/api/v2/projects/({ID})/materials/({ID})", path):
         result = project_art.save_material(service, key, match[1], h.json_body(), match[2])
@@ -362,6 +365,8 @@ def write(h, path):
         body = h.json_body()
         result = collab.add_reference(key, match[1], body.get("version_id"), body.get("purpose"), body.get("note", ""),
                                      scope=body.get("scope"))
+    elif match := re.fullmatch(rf"/api/v2/projects/({ID})/references/({ID})", path):
+        result = collab.update_reference(key,match[1],match[2],h.json_body())
     elif match := re.fullmatch(rf"/api/v2/projects/({ID})/spec", path):
         body = h.json_body()
         result = collab.publish_spec(key, match[1], body.get("text"), body.get("expected_rev"))

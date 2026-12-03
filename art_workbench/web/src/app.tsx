@@ -18,6 +18,7 @@ import { Pipeline } from './pipeline';
 import { ClassifySelection, ImportDialog } from './import-dialog';
 import { VersionAnnotations } from './annotations';
 import { GameDelivery } from './game-delivery';
+import { IntegrationStatus } from './integrations';
 import type { AnnotationLocation } from './annotations';
 const ConversationWorkspace = lazy(() => import('./conversation').then((module) => ({ default: module.ConversationWorkspace })));
 
@@ -133,7 +134,7 @@ export function App() {
         href={href({ project: p.id, view: 'home' })} onClick={() => setAdding(false)}>{p.title}{p.archived ? '（已归档）' : ''}</a>)}</div>
       {!adding && route.project && <a className="continue-link" aria-current={route.view === 'continuation' ? 'page' : undefined}
         href={href({ project: route.project, view: 'continuation' })}><Icon name="work" />继续工作</a>}
-      <div className="rail-foot"><span className="online" />本地服务</div>
+      <div className="rail-foot"><IntegrationStatus online={!heartbeat.isError} compact /></div>
     </aside>}
     <main id="workspace">
       {heartbeat.isError && <div className="connection-banner" role="status">本地服务连接中断。已读作品和草稿保留，恢复连接后核对记录，不会自动重发制作。
@@ -160,8 +161,8 @@ export function App() {
         : route.view === 'pipeline' ? <Pipeline key={`${data.project.id}:${route.query??''}`} snapshot={data} query={route.query} version={route.version} />
         : route.view === 'chat' ? <Suspense fallback={<p className="page muted" role="status">正在打开对话…</p>}>
           <ConversationWorkspace key={data.project.id} snapshot={data} route={route} /></Suspense>
-        : route.view === 'reference' ? <References key={data.project.id} snapshot={data} />
-        : route.view === 'settings' ? <Settings key={data.project.id} snapshot={data} route={route} />
+        : route.view === 'reference' ? <References key={`${data.project.id}:${route.version??''}`} snapshot={data} initialVersion={route.version} />
+        : route.view === 'settings' ? <Settings key={data.project.id} snapshot={data} route={route} dark={dark} setDark={setDark} />
         : route.view === 'search' ? <Search key={data.project.id} snapshot={data} route={route} />
         : route.view === 'work' ? <ProductionWorkspace snapshot={data} route={route} refresh={refresh} />
         : route.view === 'delivery' ? <DeliveryList snapshot={data} />
@@ -701,6 +702,7 @@ function Review({ snapshot, asset, version, refresh }: VersionProps) {
       <VersionAnnotations project={snapshot.project.id} version={version} selection={noteSelection}
         onLocate={location=>{setSide('candidate');setLocate({...location});}} />
       <ReviewFeedback snapshot={snapshot} asset={asset} version={version} />
+      <a className="button secondary wide" href={href({project:snapshot.project.id,view:'reference',version:version.id})}>添加参考用途</a>
       <VersionLinks snapshot={snapshot} version={version} asset={asset} view="review" />
       <a className="button secondary wide" href={href(openVersion(snapshot, asset, version, 'edit'))}>继续精修此版本</a>
       <VersionDetails version={version} />

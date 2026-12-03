@@ -222,6 +222,7 @@ export type Connection = {
 export type Reference = {
   id: string; version_id: string; purpose: string; note: string; asset_name: string;
   media_url: string; width: number; height: number;
+  region?: Crop;
 };
 export type Method = {
   id: string; name?: string; status?: string; inputs?: unknown; params?: unknown;
@@ -268,8 +269,8 @@ export const studio = {
   }),
   references: (project: string, signal?: AbortSignal) => request<ReferenceState>(
     '/projects/' + project + '/references', { signal }),
-  addReference: (project: string, version_id: string, purpose: string, note: string) => write<Reference>(
-    '/projects/' + project + '/references', { version_id, purpose, note }),
+  addReference: (project: string, version_id: string, purpose: string, note: string, scope?:{region:Crop}) => write<Reference>(
+    '/projects/' + project + '/references', { version_id, purpose, note, ...(scope?{scope}:{}) }),
   publishSpec: (project: string, text: string, expected_rev: number) => write<{ rev: number; text: string }>(
     '/projects/' + project + '/spec', { text, expected_rev }),
   methods: (signal?: AbortSignal) => request<{ methods: Method[] }>('/methods', { signal }),

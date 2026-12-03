@@ -111,7 +111,7 @@ export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
           </div>)}
         </details>}
         <details className="art-panel art-details">
-          <summary>项目约定</summary><ProjectPreferences key={project + ':' + data.spec.rev} project={project} info={data} />
+          <summary>项目约定</summary><ProjectPreferences key={project + ':' + data.spec.rev} project={project} info={data} title={snapshot.project.title} />
         </details>
         <Composition project={project} assets={snapshot.assets} />
       </div>
@@ -157,20 +157,26 @@ function MaterialAssociation({ item, assets, save, busy }: { item: Material; ass
   </form>;
 }
 
-function ProjectPreferences({ project, info }: {project: string; info: ArtInfo}) {
+function ProjectPreferences({ project, info, title }: {project: string; info: ArtInfo; title:string}) {
   const [fps, setFps] = useState(info.settings.fps);
   const [note, setNote] = useState(info.settings.export_note);
   const [style, setStyle] = useState(info.spec.text);
+  const [name,setName] = useState(title);
   const [saved, setSaved] = useState('');
   const client = useQueryClient();
   const action = useAction();
   return <div className="stacked-form">
+    <label>项目名称<input className="input" value={name} maxLength={80} onChange={event=>setName(event.target.value)} /></label>
     <label>默认帧率<input className="input" type="number" value={fps} min={1} max={60} onChange={e => setFps(Number(e.target.value))} /></label>
     <label>导出约定<textarea className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
     <label>DESIGN.md {info.spec.rev ? `· 第 ${info.spec.rev} 版` : ''}<textarea className="input" rows={5} value={style} onChange={e => setStyle(e.target.value)} /></label>
     <Alert value={action.error} />{saved && <p role="status">{saved}</p>}
     <div className="actions">
       <button className="button secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+        if(name.trim() && name.trim()!==title) {
+          await write(`/projects/${project}/title`,{title:name,expected_title:title});
+          await Promise.all([client.invalidateQueries({queryKey:['projects']}),client.invalidateQueries({queryKey:['workbench',project]})]);
+        }
         await write(`/projects/${project}/art-settings`, { fps, export_note: note, preferred_methods: info.settings.preferred_methods });
         await client.invalidateQueries({queryKey:['project-art',project]}); setSaved('项目约定已保存');
       })}>保存项目约定</button>

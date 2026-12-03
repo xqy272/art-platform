@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { Button, Input, Label, TextArea, TextField } from 'react-aria-components';
 import { ApiError, readable, request, save, stored, studio, write } from './api';
 import type { Project } from './api';
-import type { Asset, Method, Reference, Snapshot } from './api';
+import type { Asset, Crop, Method, Reference, Snapshot } from './api';
 import { href, navigate } from './navigation';
 import type { Route } from './navigation';
 import { Alert, Icon, useAction } from './ui';
+import { MediaStage } from './media-stage';
 
 const purposeNames = ['身份', '风格', '姿势', '构图', '材质', '节奏', '修改起点'];
 function selected(asset: Asset) {
@@ -53,7 +54,7 @@ export function Continuation({ snapshot }: { snapshot: Snapshot }) {
   </section>;
 }
 
-export function References({ snapshot }: { snapshot: Snapshot }) {
+export function References({ snapshot, initialVersion }: { snapshot: Snapshot; initialVersion?:string }) {
   const project = snapshot.project.id;
   const client = useQueryClient();
   const query = useQuery({ queryKey: ['references', project], queryFn: ({ signal }) => studio.references(project, signal) });
@@ -61,8 +62,10 @@ export function References({ snapshot }: { snapshot: Snapshot }) {
   const draftKey = 'workbench:spec:' + snapshot.cursor.store_epoch + ':' + project;
   const [spec, setSpec] = useState(stored(draftKey) ?? '');
   const [loaded, setLoaded] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [version, setVersion] = useState('');
+  const [adding, setAdding] = useState(!!initialVersion);
+  const [version, setVersion] = useState(initialVersion??'');
+  const [mark,setMark] = useState(false);
+  const [region,setRegion] = useState<Crop>();
   const [purpose, setPurpose] = useState('身份');
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -72,6 +75,7 @@ export function References({ snapshot }: { snapshot: Snapshot }) {
     }
   }, [query.data, loaded, draftKey]);
   const refs = query.data?.references ?? [];
+  const selectedVersion = snapshot.assets.flatMap(asset=>asset.versions).find(item=>item.id===version);
   return <section className="page reference-page">
     <div className="page-heading"><div><span className="eyebrow">{snapshot.project.title}</span><h1>参考</h1></div>
       <Button className="button primary" onPress={() => setAdding(!adding)}><Icon name="plus" />加入参考</Button></div>
@@ -79,12 +83,12 @@ export function References({ snapshot }: { snapshot: Snapshot }) {
     {adding && <form className="inline-form" onSubmit={(e) => {
       e.preventDefault();
       if (version) void action.run(async () => {
-        await studio.addReference(project, version, purpose, note);
+        await studio.addReference(project, version, purpose, note, region?{region}:undefined);
         await client.invalidateQueries({ queryKey: ['references', project] });
-        setAdding(false); setNote('');
+        setAdding(false); setNote(''); setRegion(undefined); setMark(false);
       });
     }}>
-      <label>作品的确切版本<select className="input" value={version} onChange={(e) => setVersion(e.target.value)} required>
+      <label>作品的确切版本<select className="input" value={version} onChange={(e) => {setVersion(e.target.value);setRegion(undefined);}} required>
         <option value="">选择作品版本</option>
         {snapshot.assets.flatMap((a) => a.versions.map((v) => <option value={v.id} key={v.id}>
           {a.name} · {v.parent_id ? '候选' : '原图'} · {v.id.slice(-6)}</option>))}
@@ -93,6 +97,9 @@ export function References({ snapshot }: { snapshot: Snapshot }) {
         {purposeNames.map((p) => <option key={p}>{p}</option>)}</select></label>
       <TextField value={note} onChange={setNote}><Label className="field-label">学什么／不要改什么</Label>
         <TextArea className="input" rows={2} placeholder="例如：保留提灯轮廓，只参考铜色材质" /></TextField>
+      {selectedVersion&&<><Button className="button secondary" onPress={()=>setMark(!mark)}>{mark?'收起选区':'标记参考部位'}</Button>
+        {mark&&<MediaStage key={selectedVersion.id} version={selectedVersion} alt="参考部位" onSelection={setRegion}/>}
+        {region&&<div className="actions"><p>选区 {region.x}, {region.y} · {region.width} × {region.height}</p><Button className="button subtle" onPress={()=>{setRegion(undefined);setMark(false);}}>清除选区</Button></div>}</>}
       <div className="actions"><Button className="button primary" type="submit" isDisabled={!version || action.busy}>保存参考</Button>
         <Button className="button secondary" onPress={() => setAdding(false)}>取消</Button></div>
       {!snapshot.assets.length && <p className="muted">请先从作品页导入原图。</p>}
@@ -126,10 +133,28 @@ export function References({ snapshot }: { snapshot: Snapshot }) {
 }
 
 function ReferenceCard({ reference: r, project }: { reference: Reference; project: string }) {
+  const [editing,setEditing]=useState(false);
+  const [purpose,setPurpose]=useState(r.purpose);
+  const [note,setNote]=useState(r.note);
+  const client=useQueryClient();
+  const action=useAction();
+  const apply=(body:object)=>action.run(async()=>{
+    await write(`/projects/${project}/references/${r.id}`,body);
+    await client.invalidateQueries({queryKey:['references',project]});setEditing(false);
+  });
   return <article className="reference-card"><img src={r.media_url} alt={r.asset_name} />
     <div><strong>{r.asset_name}</strong><p className="muted">{r.purpose} · {r.width} × {r.height}</p>
       {r.note && <p>{r.note}</p>}
-      <a className="button secondary" href={href({ project, view: 'chat', version: r.version_id })}>引用到对话</a>
+      {r.region&&<p className="muted">区域 {r.region.x}, {r.region.y} · {r.region.width} × {r.region.height}</p>}
+      <div className="actions"><a className="button secondary" href={href({ project, view: 'chat', version: r.version_id, region:r.region?JSON.stringify(r.region):undefined })}>引用到对话</a>
+        <button className="button subtle" type="button" onClick={()=>setEditing(!editing)}>编辑用途</button></div>
+      {editing&&<form className="stacked-form" onSubmit={event=>{event.preventDefault();void apply({purpose,note});}}>
+        <label>参考用途<select className="input" value={purpose} onChange={event=>setPurpose(event.target.value)}>{purposeNames.map(item=><option key={item}>{item}</option>)}</select></label>
+        <label>说明<textarea className="input" value={note} onChange={event=>setNote(event.target.value)} /></label>
+        <div className="actions"><button className="button secondary" disabled={action.busy} type="submit">保存用途</button>
+          <button className="button subtle" disabled={action.busy} type="button" onClick={()=>void apply({action:'remove'})}>解除这个用途</button></div>
+      </form>}
+      <Alert value={action.error}/>
     </div></article>;
 }
 

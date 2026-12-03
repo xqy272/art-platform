@@ -68,6 +68,30 @@ def host_options():
             for key, (name, executable) in HOSTS.items()]
 
 
+def integration_status(service):
+    active = {item['id'] for item in service.projects() if not item.get('archived')}
+    with service.workspace.transaction() as db:
+        bindings = [dict(row) for row in db.execute("""SELECT p.id,p.title,l.host,w.state,w.updated_at
+            FROM project_locations l JOIN projects p ON p.id=l.project_id
+            LEFT JOIN work_orders w ON w.id=(SELECT h.work_id FROM art_handoffs h
+                WHERE h.project_id=p.id AND h.work_id IS NOT NULL ORDER BY h.created_at DESC,h.id DESC LIMIT 1)
+            WHERE l.host IS NOT NULL ORDER BY p.title""") if row['id'] in active]
+    return {'hosts':host_options(),'bindings':bindings}
+
+
+def rename_project(service, key, project, body):
+    title = label(body.get('title'),'项目名称',80)
+
+    def apply(db):
+        current = project_for(db,project)
+        if body.get('expected_title') != current['title']:
+            raise WorkbenchError(409,'project_title_changed','项目名称已更新，请刷新后再改名。')
+        db.execute('UPDATE projects SET title=? WHERE id=?',(title,project))
+        event(db,project,'project.renamed',project,title=title)
+        return {'id':project,'title':title}
+    return service.workspace.command(f'{project}.rename',key,body,apply)
+
+
 def project_art(service, project):
     with service.workspace.transaction() as db:
         project_for(db, project)

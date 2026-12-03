@@ -1,5 +1,5 @@
 """Append-only domain schema and transactional upgrade from the first PNG build."""
-VERSION = 16
+VERSION = 17
 WORK_TABLE = """
 CREATE TABLE work_orders_next (
  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
@@ -379,3 +379,8 @@ def upgrade(db, version):
         PRAGMA user_version=16;
         COMMIT;
         """)
+        version = 16
+    if version == 16:
+        columns = {column[1] for column in db.execute("PRAGMA table_info(reference_items)")}
+        retire = "ALTER TABLE reference_items ADD COLUMN retired_at TEXT;" if "retired_at" not in columns else ""
+        db.executescript("BEGIN IMMEDIATE;\n" + retire + "\nPRAGMA user_version=17;\nCOMMIT;")

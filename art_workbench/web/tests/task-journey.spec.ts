@@ -106,6 +106,7 @@ test('known repair uses recorded evidence directly and usage defaults to unlimit
     await expect(page.locator('.composer-task')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('known-repair-direct-action.png') });
     await page.goto(f.app.url + '/#project=' + f.data.project + '&view=settings');
+    await page.getByRole('button', { name: '使用情况', exact: true }).click();
     await expect(page.getByRole('heading', { name: '本项目模型请求用量' })).toBeVisible();
     await expect(page.getByText('未设置次数限制', { exact: false })).toBeVisible();
     const limit = page.getByLabel('可选累计请求上限');
