@@ -6,6 +6,7 @@ import type { Connection, Snapshot } from './api';
 import { href } from './navigation';
 import type { Route } from './navigation';
 import { Alert, Icon, useAction } from './ui';
+import type { IconName } from './ui';
 import { IntegrationStatus } from './integrations';
 
 type ConnectionDraft = {
@@ -38,25 +39,35 @@ function bytes(size: number) {
   return (size / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
 }
 
-export function Settings({ snapshot, route, dark, setDark }: { snapshot: Snapshot; route: Route; dark:boolean; setDark:(dark:boolean)=>void }) {
+const settingsSections = [
+  { id: 'general', name: '常规与外观', icon: 'half' }, { id: 'models', name: '模型与连接', icon: 'chat' },
+  { id: 'tools', name: '工具环境', icon: 'branch' }, { id: 'usage', name: '使用情况', icon: 'work' },
+  { id: 'data', name: '工作区与数据', icon: 'archive' },
+] as const satisfies readonly {id:string; name:string; icon:IconName}[];
+
+export function Settings({ snapshot, route, dark, setDark, sidebar, toggleSidebar }: {
+  snapshot: Snapshot; route: Route; dark:boolean; setDark:(dark:boolean)=>void; sidebar:boolean; toggleSidebar:()=>void;
+}) {
   const client = useQueryClient();
   const connections = useQuery({ queryKey: ['connections'], queryFn: ({ signal }) => studio.connections(signal) });
   const action = useAction();
   const [editing, setEditing] = useState<Connection | 'new' | null>(null);
   const [checks, setChecks] = useState<Record<string, string>>({});
-  const [section, setSection] = useState(route.query==='tools'?'tools':'models');
+  const [section, setSection] = useState(() => settingsSections.find(item => item.id === route.query)?.id ?? 'models');
   const refresh = () => client.invalidateQueries({ queryKey: ['connections'] });
   return <section className="page settings-page">
-    <div className="page-heading"><div><span className="eyebrow">{snapshot.project.title}</span><h1>设置与维护</h1></div>
+    <div className="page-heading workbench-page-heading"><div><h1>设置与维护</h1><p>{snapshot.project.title}</p></div>
       <a className="button secondary" href={route.from ? '#' + route.from : href({ project: snapshot.project.id, view: 'home' })}>
         <Icon name="back" />返回工作</a></div>
-    <p className="muted">连接切换影响新工作，在途任务继续沿原连接核对。已有作品和通用导出无需模型连接。</p>
+    <div className="settings-layout">
     <nav className="settings-sections" aria-label="设置分区">
-      {Object.entries({ general:'常规与外观',models:'模型与连接',tools:'工具环境',usage:'使用情况',data:'工作区与数据' }).map(([id, name]) =>
-        <Button key={id} className="button secondary" aria-pressed={section === id} onPress={() => setSection(id)}>{name}</Button>)}
+      {settingsSections.map(({id,name,icon}) => <Button key={id} className="button subtle" aria-pressed={section === id} onPress={() => setSection(id)}>
+        <Icon name={icon} />{name}</Button>)}
     </nav>
+    <div className="settings-content">
     {section === 'models' && <><div className="section-block"><div className="between"><h2>模型与连接</h2>
       <Button className="button primary" onPress={() => setEditing('new')}><Icon name="plus" />添加连接</Button></div>
+      <p className="muted section-empty">切换默认连接后，新制作使用新的设置。</p>
       <Alert value={action.error || (connections.isError ? readable(connections.error) : '')} />
       {editing === 'new' && <ConnectionForm key="new" scope={snapshot.cursor.store_epoch} connection={null}
         onSaved={async () => { await refresh(); setEditing(null); }} onCancel={() => setEditing(null)} />}
@@ -86,10 +97,17 @@ export function Settings({ snapshot, route, dark, setDark }: { snapshot: Snapsho
       })}
       <p className="muted section-empty">检查连接只读取服务能力，不发送生成请求。能对话不等于支持参考图或蒙版编辑。</p>
     </div></>}
-    {section==='general'&&<section className="section-block"><h2>界面主题</h2><div className="actions">
-      <Button className="button secondary" aria-pressed={!dark} onPress={()=>setDark(false)}>浅色</Button>
-      <Button className="button secondary" aria-pressed={dark} onPress={()=>setDark(true)}>深色</Button>
-    </div></section>}
+    {section==='general'&&<><section className="section-block"><h2>常规与外观</h2>
+      <div className="setting-row"><div><strong>界面主题</strong><p className="muted">用于工作区与控件。画布底色在审阅中设置。</p></div>
+        <div className="segmented" aria-label="主题"><Button className="button subtle" aria-pressed={!dark} onPress={()=>setDark(false)}>浅色</Button>
+          <Button className="button subtle" aria-pressed={dark} onPress={()=>setDark(true)}>深色</Button></div></div>
+      <div className="setting-row"><div><strong>工作区左栏</strong><p className="muted">显示项目、作品分类和制作入口。</p></div>
+        <Button className="button secondary" aria-pressed={sidebar} onPress={toggleSidebar}>{sidebar ? '已展开' : '已收起'}</Button></div>
+    </section><section className="section-block"><h2>键盘操作</h2>
+      <dl className="shortcut-list"><div><dt>查找当前项目</dt><dd><kbd>Ctrl</kbd> <kbd>K</kbd></dd></div>
+        <div><dt>快速预览已选作品</dt><dd><kbd>Space</kbd></dd></div>
+        <div><dt>重命名已选作品</dt><dd><kbd>F2</kbd></dd></div>
+        <div><dt>审阅画布内逐帧定位</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div></dl></section></>}
     {section==='usage'&&<Budget snapshot={snapshot} />}
     {section === 'tools' && <><ToolEnvironment /><IntegrationStatus online /></>}
     {section === 'data' && <><MaintenancePanel snapshot={snapshot} />
@@ -100,6 +118,7 @@ export function Settings({ snapshot, route, dark, setDark }: { snapshot: Snapsho
     <div className="section-block"><h2>交付记录</h2><p className="muted">交付包固定版本，不会随之后的采用变化。</p>
       <a className="button secondary" href={href({ project: snapshot.project.id, view: 'delivery' })}><Icon name="delivery" />查看本项目交付</a></div>
     </>}
+    </div></div>
   </section>;
 }
 

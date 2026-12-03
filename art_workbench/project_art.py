@@ -342,14 +342,38 @@ def prepare_action(service, key, project, body):
 
 def open_sample(service):
     from io import BytesIO
+    from zipfile import ZipFile, ZipInfo
     from PIL import Image
+    from .batch_intake import import_batch
     from .pipeline_common import png
-    from .production_demos import hero
+    from .production_demos import hero, moss_atlas, moss_sample_scene, signal_prop
 
     project = service.create_project("bundled-moss-sample-project", "Moss Signal · 拆帧练习", "experiment")
+    project_id = project["id"]
+    frames = [hero("run", index, "east", pixel=True) for index in range(4)]
     sheet = Image.new("RGBA", (32 * 4, 32))
-    for index in range(4):
-        with Image.open(BytesIO(hero("run", index, "east", pixel=True))) as frame:
+    for index, raw in enumerate(frames):
+        with Image.open(BytesIO(raw)) as frame:
             sheet.paste(frame, (32 * index, 0))
-    result = service.import_png(project["id"], "bundled-moss-sample-sheet", "Moss Signal · 走路精灵表.png", png(sheet))
-    return {"project_id": project["id"], "asset_id": result["asset_id"], "version_id": result["version"]["id"]}
+    original = service.import_png(project_id, "bundled-moss-sample-sheet", "Moss Signal · 走路精灵表.png", png(sheet))
+    sources = [
+        ("苔沼 · 地形图集", "terrain", {"mode": "image"}, [moss_atlas()]),
+        ("苔沼信标 · 场景示意", "terrain", {"mode": "image"}, [png(moss_sample_scene())]),
+        ("信标提灯", "prop", {"mode": "image"}, [signal_prop(True)]),
+        ("Moss Signal · 行走", "animation", {"mode": "sequence", "fps": 10, "asset_id": original["asset_id"]}, frames),
+    ]
+    batch, index = BytesIO(), 0
+    with ZipFile(batch, 'w') as archive:
+        groups = []
+        for title, kind, options, files in sources:
+            paths = []
+            for number, raw in enumerate(files, 1):
+                key = str(index)
+                archive.writestr(ZipInfo("input/" + key), raw)
+                paths.append({"key": key, "path": f"{title}/{number:02}.png"})
+                index += 1
+            groups.append({"title": title, "category": kind, "files": paths, **options})
+        archive.writestr(ZipInfo("batch.json"), serialize({"groups": groups}))
+    result = import_batch(service, project_id, "bundled-moss-sample-media-v1", batch.getvalue())
+    return {"project_id": project_id, "asset_id": original["asset_id"], "version_id": original["version"]["id"],
+            "animation_version_id": result["items"][-1]["version"]["id"]}

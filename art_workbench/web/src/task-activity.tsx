@@ -22,6 +22,14 @@ const kinds: Record<string, string> = {
   pixel: '像素候选', ui: '界面候选', terrain: '地图候选', effect: '特效候选',
 };
 
+export function activityLabel(task: Activity) {
+  return task.state === 'stopped' ? '已停止后续制作' : names[task.status] ?? '查看制作';
+}
+
+export function workStatusLabel(state: string) {
+  return workNames[state] ?? '查看制作';
+}
+
 export function TaskActivity({ task, snapshot, turns, route, onPreview, onContinue, onRevise, refresh }: {
   task: Activity; snapshot: Snapshot; turns: Turn[]; route: Route;
   onPreview: (version: Version) => void; onContinue: (binding?: { id: string; rev: number }, text?: string) => Promise<void>; onRevise: () => void;
@@ -37,7 +45,6 @@ export function TaskActivity({ task, snapshot, turns, route, onPreview, onContin
   const candidate = candidates[0];
   const associated = turns.filter((t) => task.turn_ids.includes(t.id));
   const running = task.active_turns.filter((t) => ['queued', 'running', 'waiting_work'].includes(t.state));
-  const stopped = task.state === 'stopped';
   const needsDecision = task.state === 'blocked' && !!task.decision;
   const softCanvas = needsDecision && task.decision?.kind === 'canvas' && task.decision.requires_choice === false;
   const pendingApproval = works.filter((w) => w.state === 'waiting_approval');
@@ -48,7 +55,7 @@ export function TaskActivity({ task, snapshot, turns, route, onPreview, onContin
   const latestAttemptFailed = !!associated.at(-1)?.error;
   return <article className="task-activity" aria-label={'制作事项：' + task.title}>
     <header className="between"><strong>{task.title}</strong>
-      <span className="badge">{stopped ? '已停止后续制作' : names[task.status] ?? '查看制作'}</span></header>
+      <span className="badge">{activityLabel(task)}</span></header>
     <p className="task-objective">{task.objective}</p>
     {candidate && <div className="task-candidate">
       <Button className="task-image" aria-label="预览当前候选" onPress={() => onPreview(candidate.version)}>

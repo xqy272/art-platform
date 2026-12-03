@@ -164,7 +164,7 @@ export function ClassifySelection({ project, info, assets, saved }: {project:str
   const [changeTags,setChangeTags]=useState(false);
   const [status,setStatus]=useState('');
   const action=useAction();
-  return <details className="art-panel art-details"><summary>批量归类 · {assets.length} 件</summary>
+  return <details className="art-panel art-details"><summary>{assets.length === 1 ? '修改分类和标签' : `批量归类 · ${assets.length} 件`}</summary>
     <form className="art-form-row" onSubmit={e=>{e.preventDefault(); void action.run(async()=>{
       await write(`/projects/${project}/classify-batch`, {assets:assets.map(a=>({id:a.id,expected_rev:a.metadata_rev??0})),
         ...(category?{category}:{}),...(character?{character_id:character==='none'?null:character}:{}),

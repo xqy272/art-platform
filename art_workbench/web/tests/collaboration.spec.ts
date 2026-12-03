@@ -272,7 +272,7 @@ test('a real Agent uses a fixed version ID to produce a local crop without sendi
     await expect(result).toBeVisible({ timeout: 150000 });
     await result.click();
     await expect(page.getByRole('img', { name: '候选 1 · lantern.png' })).toBeVisible();
-    await expect(page.getByText('当前采用：尚未采用')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: '版本审阅' }).getByText('尚未采用', { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('real-agent-crop.png') });
   } finally { await app.stop(); }
 });

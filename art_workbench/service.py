@@ -190,9 +190,33 @@ class ArtService:
                     method["experience"]["local_review"] = published[method["id"]]
         return result
 
-    def projects(self):
+    def projects(self, *, covers=False):
         with self.workspace.transaction() as db:
             exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lifecycle_projects'").fetchone()
+            if covers:
+                archived = "l.archived_at IS NOT NULL" if exists else "0"
+                lifecycle = "LEFT JOIN lifecycle_projects l ON l.project_id=p.id" if exists else ""
+                rows = db.execute(f"""SELECT p.*, COALESCE(pm.kind,'art') AS kind, {archived} AS archived,
+                    (SELECT COUNT(*) FROM assets a LEFT JOIN asset_metadata m ON m.asset_id=a.id
+                     WHERE a.project_id=p.id AND m.trashed_at IS NULL) AS asset_count,
+                    (SELECT COALESCE(ad.version_id,(SELECT v.id FROM versions v WHERE v.asset_id=a.id
+                            ORDER BY v.created_at DESC,v.rowid DESC LIMIT 1))
+                     FROM assets a LEFT JOIN asset_metadata m ON m.asset_id=a.id
+                     LEFT JOIN asset_classifications c ON c.asset_id=a.id
+                     LEFT JOIN adoption ad ON ad.asset_id=a.id AND ad.slot='default'
+                     WHERE a.project_id=p.id AND m.trashed_at IS NULL
+                     ORDER BY CASE c.category WHEN 'terrain' THEN 0 WHEN 'design' THEN 1 ELSE 2 END,
+                              a.created_at DESC,a.rowid DESC LIMIT 1) AS cover_id
+                    FROM projects p LEFT JOIN project_metadata pm ON pm.project_id=p.id
+                    {lifecycle} ORDER BY p.created_at DESC,p.id""")
+                projects = []
+                for row in rows:
+                    project = dict(row)
+                    cover = project.pop('cover_id')
+                    project['archived'] = bool(project['archived'])
+                    project['cover_url'] = f'/api/v2/versions/{cover}/media?preview=480' if cover else None
+                    projects.append(project)
+                return projects
             if exists:
                 return [{**dict(row), "archived": row["archived_at"] is not None} for row in db.execute(
                     """SELECT p.*,l.archived_at FROM projects p LEFT JOIN lifecycle_projects l ON l.project_id=p.id

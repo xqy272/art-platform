@@ -127,7 +127,9 @@ test('real PNG from import through review and delivery; later CLI work appears i
     await expect(page.getByRole('img', { name: '原图 · lantern.png' })).toBeVisible();
     await expect(candidate).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-    await page.getByRole('button', { name: '切换浅色' }).click();
+    const switchToLight = page.getByRole('button', { name: '切换浅色' });
+    if (!await switchToLight.isVisible()) await page.getByRole('button', { name: '切换深色' }).click();
+    await switchToLight.click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.screenshot({ path: info.outputPath('review-compact.png') });
 
@@ -141,7 +143,7 @@ test('real PNG from import through review and delivery; later CLI work appears i
     await expect(reopened.getByRole('link', { name: '查看候选', exact: true })).toHaveCount(2);
     await reopened.getByRole('link', { name: '查看候选', exact: true }).first().click();
     await expect(reopened.getByRole('heading', { name: '候选 2' })).toBeVisible();
-    await expect(reopened.getByText('当前采用：候选 1')).toBeVisible();
+    await expect(reopened.getByRole('complementary', { name: '版本审阅' }).locator('.review-adoption')).toContainText('候选 1');
     expect([...outside]).toEqual([]);
     expect(pageErrors).toEqual([]);
   } finally {

@@ -6,11 +6,11 @@ import { Button, Dialog, Modal, ModalOverlay, Tooltip, TooltipTrigger } from 're
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, readable, save, stored, studio } from './api';
-import type { ChatMessage, MessageRef, Snapshot, Turn, Version } from './api';
+import type { Activity, ChatMessage, MessageRef, Snapshot, Turn, Version, Work } from './api';
 import { href, navigate } from './navigation';
 import type { Route } from './navigation';
 import { Alert, Icon, useAction } from './ui';
-import { TaskActivity } from './task-activity';
+import { activityLabel, TaskActivity, workStatusLabel } from './task-activity';
 
 type Draft = { text: string; refs: MessageRef[]; mode: Turn['mode']; parent?: string | null; target?: string;
   task?: { id: string; rev: number; title: string } };
@@ -73,6 +73,7 @@ export function ConversationWorkspace({ snapshot, route }: { snapshot: Snapshot;
   const queryClient = useQueryClient();
   const action = useAction();
   const [listOpen, setListOpen] = useState(false);
+  const [showProduction, setShowProduction] = useState(() => stored('workbench:chat-production') !== 'closed');
   const [search, setSearch] = useState('');
   const project = snapshot.project.id;
   const listing = useQuery({
@@ -104,20 +105,24 @@ export function ConversationWorkspace({ snapshot, route }: { snapshot: Snapshot;
     <label className="sr-only" htmlFor={'conversation-search-' + (listOpen ? 'mobile' : 'desktop')}>搜索会话</label>
     <input className="input" aria-label="搜索会话" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索会话" />
     <nav aria-label="项目会话">{filtered.map((c) => <a key={c.id} aria-current={c.id === id ? 'page' : undefined}
-      href={href({ project, view: 'chat', conversation: c.id })} onClick={() => setListOpen(false)}>{c.title}</a>)}</nav>
+      href={href({ project, view: 'chat', conversation: c.id })} onClick={() => setListOpen(false)}><Icon name="chat" /><span title={c.title}>{c.title}</span></a>)}</nav>
     {!filtered.length && <p className="muted">{search ? '没有匹配的会话' : '发起第一场讨论'}</p>}</>;
   return <section className="conversation-workspace">
     <aside className="conversation-list">{listContent}</aside><div className="conversation-content">
     <div className="conversation-header">
       <Button className="button icon conversation-menu" aria-label="打开会话列表" onPress={() => setListOpen(true)}><Icon name="chat" /></Button>
       <div><h1>{conversation.data?.title ?? '对话'}</h1></div>
+      {!!conversation.data && <Button className="button secondary conversation-panel-toggle" aria-pressed={showProduction}
+        aria-label={showProduction ? '收起本次制作' : '显示本次制作'} onPress={() => {
+          setShowProduction(!showProduction); save('workbench:chat-production', showProduction ? 'closed' : 'open');
+        }}><Icon name="panel" />本次制作</Button>}
     </div>
     <Alert value={action.error || (listing.isError ? readable(listing.error) : '')} />
     {!id ? <div className="chat-empty"><Icon name="chat" /><h2>从方向讨论，或直接开始制作</h2>
       <p>参考、作品和工作会保留在这个项目里。</p>
       <Button className="button primary" onPress={create} isDisabled={action.busy}>开始对话</Button>
     </div> : conversation.data ? <ConversationBody key={id + snapshot.cursor.store_epoch} snapshot={snapshot}
-      data={conversation.data} route={route} refresh={async () => {
+      data={conversation.data} route={route} showProduction={showProduction} refresh={async () => {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['conversation', id] }),
           queryClient.invalidateQueries({ queryKey: ['workbench', project] }),
@@ -134,8 +139,8 @@ export function ConversationWorkspace({ snapshot, route }: { snapshot: Snapshot;
   </section>;
 }
 
-function ConversationBody({ snapshot, data, route, refresh, readError }: {
-  snapshot: Snapshot; data: import('./api').Conversation; route: Route; refresh: () => Promise<void>; readError: string;
+function ConversationBody({ snapshot, data, route, refresh, readError, showProduction }: {
+  snapshot: Snapshot; data: import('./api').Conversation; route: Route; refresh: () => Promise<void>; readError: string; showProduction: boolean;
 }) {
   const key = 'workbench:draft:' + snapshot.cursor.store_epoch + ':' + data.id;
   const [draft, setDraft] = useState<Draft>(() => parseDraft(key));
@@ -257,6 +262,12 @@ function ConversationBody({ snapshot, data, route, refresh, readError }: {
           ? task.decision ? 'revision' : task.pending_outputs.length ? 'partial' : 'ready' : task.status };
     });
   }, [data.activities, shown]);
+
+  const earlierWorks = useMemo(() => {
+    const shownTurns = new Set(shown.map(message => message.turn_id));
+    const taskWorks = new Set(visibleActivities.flatMap(task => task.works.map(work => work.id)));
+    return snapshot.work.filter(work => work.origin_turn && shownTurns.has(work.origin_turn) && !taskWorks.has(work.id));
+  }, [snapshot.work, shown, visibleActivities]);
 
   const runtime = useExternalStoreRuntime<ChatMessage>({
     messages: shown,
@@ -544,8 +555,64 @@ function ConversationBody({ snapshot, data, route, refresh, readError }: {
         <a className="button secondary" href={href({ project: snapshot.project.id, view: 'edit', asset: preview.asset_id,
           version: preview.id, from: href(route).slice(1) })}>打开作品</a>
       </aside>}
+      {!preview && showProduction && <ConversationProduction snapshot={snapshot} route={route} tasks={visibleActivities} works={earlierWorks}
+        onPreview={setPreview} onReference={id => addRef(id, 'base')} />}
     </ThreadPrimitive.Root>
   </AssistantRuntimeProvider>;
+}
+
+function ConversationProduction({ snapshot, route, tasks, works, onPreview, onReference }: {
+  snapshot: Snapshot; route: Route; tasks: Activity[]; works: Work[]; onPreview: (version: Version) => void; onReference: (id: string) => void;
+}) {
+  const [tab, setTab] = useState<'work' | 'versions'>('work');
+  const recent = [...tasks].reverse();
+  const versions = [...new Set([...recent.flatMap(task => task.versions.map(version => version.id)), ...works.flatMap(work => work.version_id ? [work.version_id] : [])])].flatMap(id => {
+    const result = versionById(snapshot, id);
+    return result ? [result] : [];
+  });
+  const reviewLink = (version: Version) => href({ project: snapshot.project.id, view: 'review', asset: version.asset_id,
+    version: version.id, from: href(route).slice(1) });
+  return <aside className="chat-production" aria-label="本次制作详情">
+    <div className="chat-production-tabs segmented" aria-label="制作详情分区">
+      <Button className="button subtle" aria-pressed={tab === 'work'} onPress={() => setTab('work')}><Icon name="work" />本次制作</Button>
+      <Button className="button subtle" aria-pressed={tab === 'versions'} onPress={() => setTab('versions')}><Icon name="layers" />版本</Button>
+    </div>
+    <div className="chat-production-body">
+      {tab === 'work' ? <>
+        {recent.map(task => {
+          const candidate = [...task.versions].reverse().map(entry => versionById(snapshot, entry.id)).find(Boolean);
+          return <article className="chat-production-task" key={task.id}>
+            <p className="chat-production-status">{activityLabel(task)}</p><h3>{task.title}</h3>
+            <p>{task.decision?.summary ?? task.objective}</p>
+            {candidate && <a className="chat-production-image art-thumbnail" href={reviewLink(candidate.version)} aria-label={'打开审阅 ' + candidate.asset.name}>
+              <img src={candidate.version.media_url + '?preview=320'} alt="" loading="lazy" />
+            </a>}
+            {task.pending_outputs.length > 0 && <p className="chat-production-pending">待完成 · {task.pending_outputs.join('、')}</p>}
+            <a className="text-action" href={href({ ...route, message: task.anchor_message_id })}>定位制作消息<Icon name="arrow" /></a>
+          </article>;
+        })}
+        {works.map(work => {
+          const result = work.version_id ? versionById(snapshot, work.version_id) : undefined;
+          return <article className="chat-production-task" key={work.id}>
+            <p className="chat-production-status">{work.state === 'ready' && result ? '已有候选' : workStatusLabel(work.state)}</p>
+            <h3>{work.title ?? work.method_name ?? work.method}</h3>
+            {result && <a className="chat-production-image art-thumbnail" href={reviewLink(result.version)} aria-label={'打开审阅 ' + result.asset.name}>
+              <img src={result.version.media_url + '?preview=320'} alt="" loading="lazy" /></a>}
+            <a className="text-action" href={href({ project: snapshot.project.id, view: 'work', work: work.id })}>查看制作记录<Icon name="arrow" /></a>
+          </article>;
+        })}
+        {!recent.length && !works.length && <div className="chat-production-empty"><Icon name="work" /><p>这场对话还没有制作事项。</p></div>}
+      </> : <>
+        {versions.length ? versions.map(({ asset, version }) => <article className="chat-production-task" key={version.id}>
+          <h3>{version.title ?? asset.name}</h3>
+          <button className="chat-production-image art-thumbnail" aria-label={'预览 ' + asset.name} onClick={() => onPreview(version)}>
+            <img src={version.media_url + '?preview=320'} alt="" loading="lazy" /></button>
+          <div className="actions compact"><a className="button secondary" href={reviewLink(version)}>审阅版本</a>
+            <Button className="button subtle" onPress={() => onReference(version.id)}>引用此版</Button></div>
+        </article>) : <div className="chat-production-empty"><Icon name="layers" /><p>制作产出的版本会显示在这里。</p></div>}
+      </>}
+    </div>
+  </aside>;
 }
 
 function MessageAction({ name, icon, onPress }: { name: string; icon: import('./ui').IconName; onPress: () => void }) {

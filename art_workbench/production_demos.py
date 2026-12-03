@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import random
+from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -167,6 +168,63 @@ def moss_backdrop(w, h):
             if (x + row) % 5 == 0:
                 lights.line((x + 1, row + 1, min(w - 1, x + 5), row + 1), fill="#b6a46e")
     return png(water), png(reflections)
+
+
+def moss_sample_scene():
+    """An illustrated level study made from the sample's native sprites and palette."""
+    width, height = 320, 176
+    scene = Image.new('RGBA', (width, height))
+    draw = ImageDraw.Draw(scene)
+    rng = random.Random(314)
+    for y in range(height):
+        draw.line((0, y, width, y), fill=(15 + y // 9, 27 + y // 6, 39 + y // 8))
+    for _ in range(49):
+        x, y = rng.randrange(width), rng.randrange(84)
+        draw.point((x, y), fill=rng.choice(('#314955', '#526165', '#8a886b')))
+    moon = (242, 43)
+    for r, color in ((28, '#213742'), (23, '#2b4249'), (19, '#475552'), (15, '#d9c89b')):
+        draw.ellipse((moon[0] - r, moon[1] - r, moon[0] + r, moon[1] + r), fill=color)
+    for y, color, trunk in ((71, '#263f45', '#26383f'), (89, '#20363e', '#1c2d36'), (102, '#1a2d36', '#172731')):
+        draw.polygon([(0, height), *((x, y + rng.randrange(-6, 7)) for x in range(0, width + 10, 8)), (width, height)], fill=color)
+        for x in range(-6, width + 12, 12):
+            x += rng.randrange(-3, 4)
+            top = y - rng.randrange(12, 37)
+            draw.line((x, top, x, y + 8), fill=trunk, width=2)
+            for level in range(4):
+                branch = top + level * 5
+                draw.polygon(((x, branch), (x - 3 - level, branch + 9), (x + 4 + level, branch + 9)), fill=trunk)
+    draw.polygon(((0, 130), (320, 119), (320, 176), (0, 176)), fill='#1b323b')
+    for _ in range(158):
+        x, y = rng.randrange(width), rng.randrange(130, height)
+        draw.line((x, y, x + rng.randrange(2, 10), y), fill=rng.choice(('#254550', '#31535a', '#456464')))
+    for y in range(125, 158, 3):
+        x = 242 + rng.randrange(-10, 10)
+        draw.line((x, y, x + rng.randrange(3, 10), y), fill='#7d7960')
+    path = [(0, 148), (38, 141), (79, 141), (108, 130), (162, 128), (190, 120), (278, 120), (320, 129)]
+    draw.polygon([*path, (320, 153), (275, 143), (192, 142), (164, 151), (108, 152), (80, 162), (0, 169)], fill='#2a3d3c')
+    draw.line(path, fill='#547363', width=3)
+    for y in range(131, 161, 5):
+        for x in range((y * 3) % 18, 320, 19):
+            if scene.getpixel((x, y))[:3] == (42, 61, 60):
+                draw.rectangle((x, y, x + 9, y + 2), fill=rng.choice(('#3d5850', '#486155', '#324944')))
+    for x, y in ((37, 141), (76, 141), (113, 130), (208, 120), (257, 120), (293, 124)):
+        draw.line((x, y - 12, x, y + 6), fill='#172a2e', width=3)
+        draw.line((x, y - 13, x, y - 6), fill='#698477', width=2)
+    for x, y in ((165, 123), (257, 121)):
+        halo = Image.new('RGBA', scene.size)
+        light = ImageDraw.Draw(halo)
+        light.ellipse((x - 15, y - 24, x + 15, y + 6), fill=(249, 171, 75, 76))
+        scene.alpha_composite(halo.filter(ImageFilter.GaussianBlur(8)))
+    with Image.open(BytesIO(hero('idle', 0, 'east', pixel=True))) as sprite:
+        scene.alpha_composite(sprite, (149, 97))
+    with Image.open(BytesIO(signal_prop(True))) as sprite:
+        scene.alpha_composite(sprite, (245, 100))
+    for edge in (0, width - 1):
+        for i in range(15):
+            x = edge + rng.randrange(-20, 21)
+            y = 163 + rng.randrange(-13, 12)
+            draw.polygon(((x, 176), (x + rng.randrange(-5, 6), y), (x + 3, 176)), fill='#14262d')
+    return scene
 
 
 def plate(pixel, color, glow):

@@ -4,9 +4,10 @@ import type { FormEvent } from 'react';
 import { request, write } from './api';
 import type { Asset, Snapshot } from './api';
 import { href } from './navigation';
-import { Alert, useAction } from './ui';
+import { Alert, Icon, useAction } from './ui';
 import { Composition } from './composition';
 import { WorkbenchButton } from './components/button';
+import { mediaName, pendingCandidate, preferred } from './artwork';
 
 export type ArtInfo = {
   spec: { rev: number; text: string };
@@ -32,7 +33,7 @@ export function useProjectArt(project: string) {
   return useQuery({ queryKey: ['project-art', project], queryFn: ({ signal }) => request<ArtInfo>(`/projects/${project}/art`, { signal }) });
 }
 
-export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
+export function ProjectArt({ snapshot, sampleVersion }: { snapshot: Snapshot; sampleVersion?: string }) {
   const project = snapshot.project.id;
   const info = useProjectArt(project);
   const [character, setCharacter] = useState('');
@@ -55,11 +56,14 @@ export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
   const host = data.hosts.find(item => item.id === data.location.host);
   const active = snapshot.work.filter(item => ['queued', 'running', 'waiting_approval', 'needs_review'].includes(item.state)).length;
   return <section className="page project-art">
-    <header className="page-heading"><div><h1>{snapshot.project.title}</h1>
-      <p className="muted">{snapshot.assets.length} 件作品 · {active} 项进行中{host ? ` · ${host.name}` : ''}</p></div>
-      <div className="actions"><a className="button secondary" href={href({project, view: 'library', query: 'import'})}>导入素材</a>
-        <WorkbenchButton type="button" disabled={adding} onClick={() => setAdding(true)}>添加待做素材</WorkbenchButton></div>
+    <header className="page-heading workbench-page-heading"><div><h1>{snapshot.project.title}</h1>
+      <p>{snapshot.project.kind === 'experiment' ? '试验项目' : '项目概况'}{host ? ` · ${host.name}` : ''}</p></div>
+      <div className="actions">{sampleVersion && snapshot.assets.some(asset => asset.versions.some(version => version.id === sampleVersion)) &&
+        <a className="button secondary" href={href({project, view: 'work', query: 'sequence.sheet@1', version: sampleVersion})}><Icon name="film" />拆分样例精灵表</a>}
+        <a className="button secondary" href={href({project, view: 'library', query: 'import'})}><Icon name="upload" />导入素材</a>
+        <WorkbenchButton type="button" disabled={adding} onClick={() => setAdding(true)}><Icon name="plus" />添加待做素材</WorkbenchButton></div>
     </header>
+    <ProjectOverview snapshot={snapshot} active={active} />
     <Alert value={action.error} />
     <div className="project-art-layout">
       <div>
@@ -136,6 +140,49 @@ export function ProjectArt({ snapshot }: { snapshot: Snapshot }) {
       </aside>
     </div>
   </section>;
+}
+
+function ProjectOverview({ snapshot, active }: { snapshot: Snapshot; active: number }) {
+  const project = snapshot.project.id;
+  const artwork = snapshot.assets.slice(-3).reverse();
+  const review = snapshot.assets.flatMap(asset => {
+    const version = pendingCandidate(asset);
+    return version ? [{ asset, version }] : [];
+  });
+  const from = href({ project, view: 'home' }).slice(1);
+  const stats = [
+    { label: '作品', count: snapshot.assets.length, view: 'library', icon: 'library' },
+    { label: '进行中的制作', count: active, view: 'work', icon: 'work' },
+    { label: '交付记录', count: snapshot.deliveries.length, view: 'delivery', icon: 'delivery' },
+  ] as const;
+  return <div className="project-overview">
+    <div className="project-stats">{stats.map(({ label, count, view, icon }) => <a key={view} href={href({ project, view })}>
+      <span className="project-stat-icon"><Icon name={icon} /></span><div><small>{label}</small><strong>{count}</strong></div><Icon name="chevron" />
+    </a>)}</div>
+    <div className="project-overview-content">
+      <section className="project-recent" aria-label="最近作品">
+        <div className="section-title"><h2>最近作品</h2><a className="text-action" href={href({ project, view: 'library' })}>查看作品库 <Icon name="arrow" /></a></div>
+        {artwork.length ? <div className="recent-art-grid">{artwork.map(asset => {
+          const version = preferred(asset);
+          return <a className="recent-art" key={asset.id} href={href({ project, view: 'review', asset: asset.id, version: version.id, from })}>
+            <div className="art-thumbnail"><img src={version.media_url + '?preview=320'} alt="" /></div>
+            <strong title={asset.name}>{asset.group_name ?? asset.name}</strong><small>{mediaName(version)}</small>
+          </a>;
+        })}</div> : <div className="project-start-art"><Icon name="library" /><div><strong>从第一件素材开始</strong>
+          <p className="muted">导入图片、视频或一组动画帧。</p></div>
+          <a className="button secondary" href={href({ project, view: 'library', query: 'import' })}>打开导入</a></div>}
+      </section>
+      <section className="project-next" aria-label="待审候选">
+        <div className="section-title"><h2>待审候选</h2><span>{review.length} 件</span></div>
+        {review.length ? review.slice(0, 3).map(({ asset, version }) => <a className="candidate-row" key={asset.id}
+          href={href({ project, view: 'review', asset: asset.id, version: version.id, from })}>
+          <span className="art-thumbnail"><img src={version.media_url + '?preview=96'} alt="" /></span>
+          <div><strong title={asset.name}>{asset.group_name ?? asset.name}</strong><small>{version.title ?? mediaName(version)}</small></div><Icon name="chevron" />
+        </a>) : <p className="muted project-next-empty"><Icon name="check" /> 当前没有待审候选</p>}
+        <a className="text-action" href={href({ project, view: 'continuation' })}>继续工作 <Icon name="arrow" /></a>
+      </section>
+    </div>
+  </div>;
 }
 
 function VersionLink({ project, asset, id, label }: { project: string; asset?: Asset; id: string; label: string }) {

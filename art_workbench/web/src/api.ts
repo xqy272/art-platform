@@ -1,4 +1,5 @@
-export type Project = { id: string; title: string; created_at: string; kind?: 'art' | 'experiment'; archived?: boolean };
+export type Project = { id: string; title: string; created_at: string; kind?: 'art' | 'experiment'; archived?: boolean;
+  cover_url?: string | null; asset_count?: number };
 export type Version = {
   id: string; asset_id: string; parent_id: string | null; work_id: string | null;
   sha256: string; width: number; height: number; bytes: number; created_at: string; media_url: string;
@@ -128,7 +129,7 @@ export async function writeArchive<T>(path: string, archive: Uint8Array<ArrayBuf
 
 export const api = {
   bootstrap: (signal?: AbortSignal) => request<Bootstrap>('/bootstrap', { signal }),
-  projects: (signal?: AbortSignal) => request<Project[]>('/projects', { signal }),
+  projects: (signal?: AbortSignal) => request<Project[]>('/projects?covers=1', { signal }),
   snapshot: (project: string, signal?: AbortSignal) => request<Snapshot>(
     '/projects/' + encodeURIComponent(project) + '/workbench', { signal },
   ),

@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                 "import": {"mime_types": ["image/png", "image/jpeg", "image/webp", "video/mp4", "application/zip"], "max_bytes": 128 * 1024 * 1024},
             })
         elif path == "/api/v2/projects":
-            self.send_json(200, service.projects())
+            self.send_json(200, service.projects(covers=parse_qs(urlsplit(self.path).query).get("covers") == ["1"]))
         elif match := re.fullmatch(rf"/api/v2/projects/({ID})/workbench", path):
             self.send_json(200, service.workbench(match[1]))
         elif match := re.fullmatch(rf"/api/v2/work-orders/({ID})", path):

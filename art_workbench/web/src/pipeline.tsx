@@ -4,15 +4,22 @@ import type { Method, Snapshot } from './api';
 import { request, write } from './api';
 import { href } from './navigation';
 import { useProjectArt } from './project-art';
-import { Alert, useAction } from './ui';
+import { Alert, Icon, useAction } from './ui';
+import type { IconName } from './ui';
 
 const groups = [
-  {id:'animation', title:'角色动画', uses:(id:string)=>/^(character|sequence|provider|video)\.|^local\.refine|^source\.aseprite/.test(id)},
-  {id:'terrain', title:'地图与地形', uses:(id:string)=>/^(terrain|background)\.|^source\.tiled/.test(id)},
-  {id:'effects', title:'特效', uses:(id:string)=>id.startsWith('vfx.')},
-  {id:'images', title:'图像与界面', uses:(id:string)=>/^(local|ui|rig)\./.test(id)},
-  {id:'exports', title:'游戏交付', uses:(id:string)=>id.startsWith('export.')},
-];
+  {id:'animation', title:'角色动画', icon:'film', uses:(id:string)=>/^(character|sequence|provider|video)\.|^local\.refine|^source\.aseprite/.test(id)},
+  {id:'terrain', title:'地图与地形', icon:'layers', uses:(id:string)=>/^(terrain|background)\.|^source\.tiled/.test(id)},
+  {id:'effects', title:'特效', icon:'work', uses:(id:string)=>id.startsWith('vfx.')},
+  {id:'images', title:'图像与界面', icon:'library', uses:(id:string)=>/^(local|ui|rig)\./.test(id)},
+  {id:'exports', title:'游戏交付', icon:'delivery', uses:(id:string)=>id.startsWith('export.')},
+] satisfies {id:string; title:string; icon:IconName; uses:(id:string)=>boolean}[];
+
+function methodStatus(method: Method) {
+  if (method.status === 'configured_unverified') return { text: '已配置', type: 'pending' };
+  if (method.status === 'available' || method.available) return { text: '可用', type: 'ready' };
+  return { text: '查看依赖', type: 'pending' };
+}
 
 export function Pipeline({ snapshot, query, version }: {snapshot:Snapshot; query?:string; version?:string}) {
   const project=snapshot.project.id;
@@ -24,25 +31,33 @@ export function Pipeline({ snapshot, query, version }: {snapshot:Snapshot; query
   const method=methods.data?.methods.find(item=>item.id===selected);
   const available=methods.data?.methods??[];
   const active=groups.find(item=>item.id===group) ?? groups.find(item=>method && item.uses(method.id));
-  return <section className="page pipeline-page"><header className="page-heading"><div><h1>美术管线</h1></div>
-    <input type="search" className="input" aria-label="搜索工作流" placeholder="搜索工作流" value={filter} onChange={e=>setFilter(e.target.value)} /></header>
+  const queryText = filter.trim().toLocaleLowerCase();
+  const matchingGroups = (active ? [active] : groups).map(group => ({...group,
+    matching:available.filter(item => group.uses(item.id) && `${item.name} ${item.description} ${item.id} ${group.title}`.toLocaleLowerCase().includes(queryText))}));
+  return <section className="page pipeline-page"><header className="page-heading workbench-page-heading"><div><h1>美术管线</h1>
+    <p>{methods.data ? `${available.length} 项工作流` : snapshot.project.title}</p></div>
+    <label className="inline-search"><Icon name="search" /><input type="search" aria-label="搜索工作流" placeholder="搜索名称、工序或素材类型"
+      value={filter} onChange={e=>{setSelected('');setFilter(e.target.value);}} /></label></header>
     <Alert value={methods.isError?methods.error.message:''} />
     <div className="pipeline-layout"><nav className="pipeline-nav" aria-label="管线类别">
-      <button className="button subtle" aria-pressed={!group&&!method} onClick={()=>{setGroup('');setSelected('');setFilter('');}}>全部管线</button>
-      {groups.map(item=><button className="button subtle" aria-pressed={active?.id===item.id} key={item.id} onClick={()=>{setGroup(item.id);setSelected('');setFilter('');}}>{item.title}</button>)}
+      <button className="button subtle" aria-pressed={!group&&!method} onClick={()=>{setGroup('');setSelected('');setFilter('');}}><Icon name="grid" />全部管线</button>
+      {groups.map(item=><button className="button subtle" aria-pressed={active?.id===item.id} key={item.id} onClick={()=>{setGroup(item.id);setSelected('');setFilter('');}}><Icon name={item.icon} />{item.title}</button>)}
     </nav><div className="pipeline-main pipeline-results">
       {methods.isLoading&&<p className="muted" role="status">正在读取本机工作流…</p>}
-      {method ? <MethodDetail key={method.id} project={project} method={method} snapshot={snapshot} initial={version} /> :
-        (active?[active]:groups).map(item=>{
-          const matching=available.filter(m=>item.uses(m.id) && (!filter || `${m.name} ${m.description} ${m.id} ${item.title}`.toLowerCase().includes(filter.toLowerCase())));
-          const display = active || filter ? matching : matching.slice(0,4);
-          return matching.length>0 && <section className="art-panel" key={item.id}><div className="section-title"><h2>{item.title}</h2></div>
-            {display.map(m=><button key={m.id} className="method-row" onClick={()=>setSelected(m.id)}><span><strong>{m.name??m.id}</strong>
-              <small>{m.description}</small></span><span className="muted">{m.status==='configured_unverified'?'已配置':m.status==='available'||m.available?'可用':'查看依赖'}</span></button>)}
-            {display.length<matching.length&&<button className="button subtle" onClick={()=>setGroup(item.id)}>查看全部 {matching.length} 项</button>}
+      {method ? <><button className="button subtle pipeline-back" onClick={() => setSelected('')}><Icon name="back" />返回工作流目录</button>
+        <MethodDetail key={method.id} project={project} method={method} snapshot={snapshot} initial={version} /></> :
+        matchingGroups.map(item=>{
+          const display = active || queryText ? item.matching : item.matching.slice(0,4);
+          return display.length>0 && <section className="art-panel pipeline-group" key={item.id}>
+            <div className="section-title"><h2><Icon name={item.icon} />{item.title}</h2><span>{item.matching.length} 项</span></div>
+            {display.map(m=>{const status=methodStatus(m);return <button key={m.id} className="method-row" onClick={()=>setSelected(m.id)}>
+              <span><strong>{m.name??m.id}</strong><small>{m.description}</small></span>
+              <span className={'asset-status '+status.type}>{status.text}</span><Icon name="chevron" /></button>;})}
+            {display.length<item.matching.length&&<button className="button subtle" onClick={()=>setGroup(item.id)}>查看全部 {item.matching.length} 项</button>}
           </section>;
         })}
-      {filter && !method && !available.some(m=>`${m.name} ${m.description} ${m.id}`.toLowerCase().includes(filter.toLowerCase())) && <p className="muted">试试输入素材类型或工序，例如「动画」「拆帧」。</p>}
+      {queryText && !method && !matchingGroups.some(item=>item.matching.length>0) && <div className="empty"><Icon name="search" /><h2>没有匹配的工作流</h2>
+        <button className="button secondary" onClick={()=>{setFilter('');setGroup('');}}>清除筛选</button></div>}
     </div>{info.data?.settings.preferred_methods.length ? <aside className="art-panel"><div className="section-title"><h2>常用工作流</h2></div>
       {info.data.settings.preferred_methods.map(id=><button key={id} className="button subtle" onClick={()=>{setSelected(id);setGroup('');}}>{available.find(item=>item.id===id)?.name??id}</button>)}
     </aside>:null}</div>
@@ -58,7 +73,9 @@ function MethodDetail({ project, method, snapshot, initial }: {project:string; m
   const experience=method.experience;
   const example=detail.data?.examples[0];
   const preferred=art.data?.settings.preferred_methods.includes(method.id);
-  return <section className="art-panel"><div className="section-title"><h2>{method.name??method.id}</h2>
+  const status=methodStatus(method);
+  return <section className="art-panel pipeline-detail"><div className="section-title"><div><h2>{method.name??method.id}</h2>
+    <span className={'asset-status '+status.type}>{status.text}</span></div>
     <button className="button secondary" disabled={!art.data||action.busy} onClick={()=>void action.run(async()=>{
       const config=art.data!.settings;
       await write(`/projects/${project}/art-settings`,{...config,preferred_methods:preferred?config.preferred_methods.filter(id=>id!==method.id):[...config.preferred_methods,method.id]});
