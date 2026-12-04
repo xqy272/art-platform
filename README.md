@@ -1,15 +1,17 @@
 # 2D 游戏美术工作台
 
-工作台用同一份本地数据库管理项目、素材版本、制作记录、审阅和固定交付。浏览器、CLI 和 MCP 都能打开这些记录。拆帧、局部修订、变速和打包可以离线完成。
+工作台用同一份本地数据库管理项目、素材版本、制作记录、审阅和固定交付。Windows 桌面端、CLI 和 MCP 都能打开这些记录。拆帧、局部修订、变速和打包可以离线完成。
 
-## 安装和启动
+## Windows 桌面版
 
-安装 Python 和 Node.js。当前安装在 Windows 上用 Python 3.14、Node.js 24 验证。打开本项目目录，运行 `.\setup.ps1`，再双击 `start.cmd`。服务默认监听 `http://127.0.0.1:8877`。数据默认写入项目内的 `workspace/`，也可设置 `ART_PLATFORM_DATA_ROOT`，或启动时传入 `--data-root`。
+双击 `start.cmd` 或 `desktop-app/ArtWorkbench.exe` 打开原生窗口。从源码安装时需要 Python，再执行下面两条命令。项目和素材默认保存在 `workspace/`，也可设置 `ART_PLATFORM_DATA_ROOT` 或传入 `--data-root`。若本机端口 8877 已有同一工作区服务，桌面端会直接连接该实例。
 
 ```powershell
-.\setup.ps1
+.\setup.ps1 -DesktopOnly
 .\start.cmd
 ```
+
+Windows 打包用 `.\build-desktop.ps1`。将输出的 `ArtWorkbench` 目录连同其中的运行库拷贝使用。已有浏览器客户端可另用 `start-web.cmd`。
 
 运行本地工序用 `.\.venv-art\Scripts\python.exe -m art_workbench cli methods` 查看输入和依赖。外部 Agent 可用同一目录下的 [MCP 接入说明](art_workbench/MCP.md)和[共用 Skill](art_workbench/skill/local-art-workbench/SKILL.md)。
 

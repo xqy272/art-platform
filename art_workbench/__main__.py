@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import logging
 import os
@@ -41,12 +42,8 @@ def same_instance(url, root) -> bool:
         return False
 
 
-def serve(args):
-    root = args.data_root.expanduser().resolve()
-    url = f"http://{HOST}:{args.port}"
-    if args.open and args.port and same_instance(url, root):
-        webbrowser.open(url)
-        return
+@contextmanager
+def service_session(root, port):
     root = prepare_root(root)
     with hold_workspace(root):
         service = ArtService(Workspace(root))
@@ -56,12 +53,22 @@ def serve(args):
         repair_generated_names(service.workspace)
         worker = LocalWorker(service)
         agent = AgentRuntime(service)
-        with ArtHTTPServer(args.port, service, worker) as server, worker, agent, ProductionWorker(service):
+        with ArtHTTPServer(port, service, worker) as server, worker, agent, ProductionWorker(service):
             server.agent = agent
-            print(server.url, flush=True)
-            if args.open:
-                webbrowser.open(server.url)
-            server.serve_forever(poll_interval=0.25)
+            yield server
+
+
+def serve(args):
+    root = args.data_root.expanduser().resolve()
+    url = f"http://{HOST}:{args.port}"
+    if args.open and args.port and same_instance(url, root):
+        webbrowser.open(url)
+        return
+    with service_session(root, args.port) as server:
+        print(server.url, flush=True)
+        if args.open:
+            webbrowser.open(server.url)
+        server.serve_forever(poll_interval=0.25)
 
 
 def port_arg(value):

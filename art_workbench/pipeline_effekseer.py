@@ -11,8 +11,9 @@ import struct
 import tempfile
 
 from .pipeline_common import bad, color, fields, fingerprint, image, integer, json_bytes, number, sequence_files, size, slug
+from .installation import installation_root
 
-PROJECT = Path(__file__).resolve().parent.parent
+PROJECT = installation_root()
 WORKER = PROJECT / "effect_worker"
 
 

@@ -1,4 +1,4 @@
-param([switch]$WithEffekseer)
+param([switch]$WithEffekseer, [switch]$DesktopOnly)
 
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -10,10 +10,15 @@ try {
     }
     & $python -m pip install --disable-pip-version-check -r art_workbench/requirements.txt
     if ($LASTEXITCODE) { throw 'Python dependency installation failed.' }
-    npm.cmd --prefix art_workbench/web ci --ignore-scripts --no-audit
-    if ($LASTEXITCODE) { throw 'Frontend dependency installation failed.' }
-    npm.cmd --prefix art_workbench/web run build
-    if ($LASTEXITCODE) { throw 'Frontend build failed.' }
+    if ($DesktopOnly) {
+        & $python -m pip install --disable-pip-version-check -r art_workbench/desktop/requirements.txt
+        if ($LASTEXITCODE) { throw 'Desktop dependency installation failed.' }
+    } else {
+        npm.cmd --prefix art_workbench/web ci --ignore-scripts --no-audit
+        if ($LASTEXITCODE) { throw 'Frontend dependency installation failed.' }
+        npm.cmd --prefix art_workbench/web run build
+        if ($LASTEXITCODE) { throw 'Frontend build failed.' }
+    }
     if ($WithEffekseer) {
         npm.cmd --prefix effect_worker ci --ignore-scripts --no-audit
         if ($LASTEXITCODE) { throw 'Effekseer worker dependency installation failed.' }

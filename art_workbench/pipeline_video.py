@@ -10,13 +10,14 @@ import subprocess
 import tempfile
 
 from .pipeline_common import bad, fields, image, integer, number, sequence_files
+from .installation import installation_root
 
 
 def ffmpeg_executable():
     if configured := os.getenv("ART_WORKBENCH_FFMPEG"):
         executable = Path(configured).expanduser()
         return executable.resolve() if executable.is_absolute() and executable.is_file() else None
-    bundled = Path(__file__).resolve().parent.parent / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    bundled = installation_root() / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
     if bundled.is_file():
         return bundled
     found = shutil.which("ffmpeg")

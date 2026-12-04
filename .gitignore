@@ -6,6 +6,8 @@
 /tools/
 /workspace/
 /setup.log
+/.desktop-build/
+/desktop-app/
 node_modules/
 dist/
 test-results/
